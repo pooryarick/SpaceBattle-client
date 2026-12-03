@@ -90,9 +90,12 @@
                                     <option value="squadron">Эскадрилья · три истребителя</option>
                                 </select>
                             </label>
+                            <label class="checkbox"><input type="checkbox" name="meteors"> Метеориты</label>
                             <div class="toolbar">
                                 <button class="primary" type="submit" id="lobby-propose" disabled>Предложить флот</button>
+                                <button type="button" id="lobby-new-game" hidden>Новая партия</button>
                                 <a class="button" href="#login" id="lobby-login">Войти</a>
+                                <button type="button" id="lobby-switch-game" hidden>Сменить партию</button>
                             </div>
                         </form>
                         <output class="feedback" id="lobby-message" aria-live="polite"></output>
@@ -102,6 +105,7 @@
                     <header class="surface-head"><h2 id="proposal-title">Согласование</h2><span id="revision" class="subtle"></span></header>
                     <div class="panel-body form-layout">
                         <p id="proposal-detail" class="subtle">Здесь появится предложение.</p>
+                        <p id="proposal-meteors" class="subtle" hidden></p>
                         <ul class="lobby-participants" id="participants"></ul>
                         <div class="toolbar">
                             <button id="lobby-confirm" type="button" disabled>Подтвердить</button>

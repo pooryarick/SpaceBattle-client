@@ -50,13 +50,25 @@ test('client serves browser assets and forwards only the required API routes', a
     assert.equal(run.status, 202);
     await run.text();
 
+    const capability = await fetch(client + '/local/games', { headers: { Authorization: 'Bearer creator' } });
+    assert.equal(capability.status, 202);
+    await capability.text();
+    const game = await fetch(client + '/local/games', {
+        method: 'POST', headers: { Authorization: 'Bearer creator', 'Content-Type': 'application/json' },
+        body: '{"opponent":"p2"}'
+    });
+    assert.equal(game.status, 202);
+    await game.text();
+
     const transfer = await fetch(client + '/games/my%20game/transfer', { method: 'POST' });
     assert.equal(transfer.status, 404);
     const crossOrigin = await fetch(client + '/messages', { method: 'POST', headers: { Origin: 'https://other.test' } });
     assert.equal(crossOrigin.status, 403);
     assert.deepEqual(calls, [
         { method: 'PUT', url: '/server/games/my%20game/rules?revision=2', authorization: 'Bearer token', lab: undefined, body },
-        { method: 'POST', url: '/server/dashboard/lab/runs', authorization: undefined, lab: '1', body: '{}' }
+        { method: 'POST', url: '/server/dashboard/lab/runs', authorization: undefined, lab: '1', body: '{}' },
+        { method: 'GET', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '' },
+        { method: 'POST', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '{"opponent":"p2"}' }
     ]);
 });
 

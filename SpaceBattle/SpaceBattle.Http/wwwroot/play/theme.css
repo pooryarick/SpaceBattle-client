@@ -118,6 +118,8 @@ kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--borde
 #pilot-enemy { color: var(--amber); }
 .narrow { max-width: 550px; }
 .form-layout { display: grid; gap: 12px; }
+.form-layout .checkbox { display: flex; align-items: center; gap: 8px; }
+.checkbox input { width: auto; min-height: auto; }
 .feedback:not(:empty) { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; }
 .feedback[data-error="true"] { color: var(--risk); }
 .lobby-layout { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

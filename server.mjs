@@ -14,11 +14,13 @@ const types = {
 };
 const routes = {
     GET: [
+        /^\/local\/games$/,
         /^\/programs\/languages$/,
         /^\/games\/[^/]+\/(?:rules|state|result|orders\/[\da-f-]+)$/i,
         /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i
     ],
     POST: [
+        /^\/local\/games$/,
         /^\/(?:auth\/player-token|messages)$/,
         /^\/games\/[^/]+\/(?:rules\/(?:lobby|\d+\/(?:confirm|start))|program\/run)$/,
         /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i

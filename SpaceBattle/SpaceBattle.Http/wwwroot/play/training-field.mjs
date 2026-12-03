@@ -11,9 +11,7 @@ export function trainingFrame() {
             item('Orion-01', 'Ship', 'Орион', 17, 5, 4),
             item('Orion-02', 'Ship', 'Орион', 15, -5, 4),
             item('M-17', 'Meteor', null, 2, -6),
-            item('M-18', 'Meteor', null, -6, 7),
-            item('P-01', 'Projectile', trainingPilot, -3, -3),
-            item('P-02', 'Projectile', 'Орион', 3, 5, 4)
+            item('M-18', 'Meteor', null, -6, 7)
         ]
     };
 }

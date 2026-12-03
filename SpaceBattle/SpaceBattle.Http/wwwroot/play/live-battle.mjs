@@ -59,14 +59,20 @@ async function fetchFrame() {
     try {
         const { data } = await callGame(gamePath(session.game) + '/state', { signal: controller.signal });
         if (read !== controller || session !== getSession()) return;
-        const frame = normalizeFrame(data);
+        const snapshot = normalizeFrame(data);
+        const previous = getBattle().frame;
+        const finalView = snapshot.archived && !snapshot.items.length && previous?.items.length;
+        const frame = finalView
+            ? { ...snapshot, items: previous.items.filter(item => item.kind !== 'Projectile') }
+            : snapshot;
         const now = performance.now();
         const blend = lastSample ? Math.min(360, Math.max(75, (now - lastSample) * .8)) : 0;
         lastSample = now;
         failures = 0;
         delay.textContent = Math.round(now - started) + ' мс';
         publishBattle({ mode: 'live', game: session.game, player: session.player, frame, blend });
-        writeStatus(frame.archived ? 'Бой в архиве.' : frame.progress?.isFinished ? 'Бой завершён.'
+        writeStatus(finalView ? 'Бой завершён. На карте последний снимок перед завершением.'
+            : frame.archived ? 'Бой в архиве.' : frame.progress?.isFinished ? 'Бой завершён.'
             : frame.progress?.hasStarted ? 'Бой идёт' : 'Партия готовится');
     } catch (error) {
         if (read !== controller || session !== getSession()) return;

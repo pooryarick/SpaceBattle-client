@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$ServerRoot,
     [ValidateRange(1024, 65535)][int]$Port = 5000,
-    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,79}$')][string]$Game = 'duel',
+    [ValidateNotNullOrEmpty()]
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,79}$')][string[]]$Game = @('duel', 'duel-2', 'duel-3'),
     [switch]$Dashboard,
     [switch]$NoBuild
 )
@@ -9,13 +10,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $server = (Resolve-Path -LiteralPath $ServerRoot).Path
 $serverProject = Join-Path $server 'SpaceBattle/SpaceBattle.Http'
-$project = Join-Path $serverProject 'SpaceBattle.Http.csproj'
-if (!(Test-Path -LiteralPath $project -PathType Leaf)) {
+if (!(Test-Path -LiteralPath (Join-Path $serverProject 'SpaceBattle.Http.csproj') -PathType Leaf)) {
     throw 'Укажите корневую папку репозитория сервера SpaceBattle.'
 }
-if ($Dashboard) {
-    $project = Join-Path $PSScriptRoot '../dashboard-api/SpaceBattle.Dashboard.csproj'
-}
+$project = Join-Path $PSScriptRoot '../dashboard-api/SpaceBattle.Dashboard.csproj'
 
 function New-PasswordHash([string]$Password) {
     $salt = [Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
@@ -32,6 +30,10 @@ $settings = @{
     Server__RestoreOnStart = 'false'
     Server__SnapshotOnStop = 'false'
     Server__BattleResultsPath = $store
+    Dashboard__Enabled = $Dashboard.IsPresent.ToString().ToLowerInvariant()
+    LocalGames__Enabled = 'true'
+    LocalGames__Players__0 = 'p1'
+    LocalGames__Players__1 = 'p2'
 }
 foreach ($account in @{ alice = 'p1'; bob = 'p2' }.GetEnumerator() | Sort-Object Name) {
     $login = $account.Key
@@ -39,14 +41,16 @@ foreach ($account in @{ alice = 'p1'; bob = 'p2' }.GetEnumerator() | Sort-Object
     $password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(12))
     $settings["PlayerTokenIssuance__Accounts__${login}__PlayerId"] = $player
     $settings["PlayerTokenIssuance__Accounts__${login}__PasswordHash"] = New-PasswordHash $password
-    $settings["PlayerTokenIssuance__GamesByPlayer__${player}__0"] = $Game
+    for ($index = 0; $index -lt $Game.Length; $index++) {
+        $settings["PlayerTokenIssuance__GamesByPlayer__${player}__$index"] = $Game[$index]
+    }
     $settings["Server__Players__${player}__Commands__0"] = 'FleetOrder'
     $settings["Server__Players__${player}__Items__0"] = '*'
     Write-Host "$login · $player · $password"
 }
 
 $api = "http://127.0.0.1:$Port"
-Write-Host "API $api · партия $Game"
+Write-Host "API $api · партии $($Game -join ', ')"
 $arguments = @('run', '-c', 'Release', '--project', $project, '--no-launch-profile')
 if ($NoBuild) { $arguments += '--no-build' }
 $previous = @{}
@@ -59,6 +63,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Сервер завершился с кодом $LASTEXITCODE." }
 } finally {
     foreach ($key in $previous.Keys) {
-        [Environment]::SetEnvironmentVariable($key, $previous[$key])
+        if ($null -eq $previous[$key]) {
+            [Environment]::SetEnvironmentVariable($key, [NullString]::Value)
+        } else {
+            [Environment]::SetEnvironmentVariable($key, $previous[$key])
+        }
     }
 }

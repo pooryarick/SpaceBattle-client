@@ -1,4 +1,5 @@
 import { RadarCamera, closestItem, displayedPosition } from './radar-model.mjs';
+import { BattleEffects } from './battle-effects.mjs';
 import { getBattle, getSelection, observeBattle, observeSelection, publishBattle, selectUnit } from './battle-state.mjs';
 import { byId } from './shell.mjs';
 import { trainingFrame, trainingPilot } from './training-field.mjs';
@@ -6,6 +7,7 @@ import { trainingFrame, trainingPilot } from './training-field.mjs';
 const canvas = byId('battle-map');
 const ctx = canvas.getContext('2d');
 const camera = new RadarCamera();
+const effects = new BattleEffects();
 const roster = byId('fleet-list');
 const tone = { allied: '#56e8c4', rival: '#ffbf76', asteroid: '#91a2ba', shot: '#82b9ff' };
 let width = 0, height = 0;
@@ -93,9 +95,7 @@ function paintItem(item, position, selected) {
     ctx.rotate(-(item.direction ?? 0) * Math.PI / 4);
     ctx.beginPath();
     if (item.kind === 'Projectile') {
-        ctx.moveTo(-11, 0); ctx.lineTo(3, 0);
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        paintProjectile();
     } else if (item.kind === 'Meteor') {
         ctx.moveTo(0, -9); ctx.lineTo(9, -3); ctx.lineTo(6, 7); ctx.lineTo(-5, 8); ctx.lineTo(-10, -2);
         ctx.closePath(); ctx.globalAlpha *= .75; ctx.stroke();
@@ -114,17 +114,57 @@ function paintItem(item, position, selected) {
     ctx.restore();
 }
 
+function paintProjectile() {
+    ctx.beginPath();
+    ctx.moveTo(-20, 0);
+    ctx.lineTo(3, 0);
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = tone.shot;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(3, 0, 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#e9f8ff';
+    ctx.fill();
+}
+
+function paintEffect(effect, reducedMotion) {
+    ctx.save();
+    ctx.translate(...screen(...effect.position));
+    const progress = reducedMotion ? 0 : effect.fraction;
+    ctx.globalAlpha = (1 - effect.fraction) * .9;
+    if (effect.kind === 'impact') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 13 + progress * 21, 0, Math.PI * 2);
+        ctx.strokeStyle = tone.rival;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    } else {
+        ctx.rotate(-(effect.direction ?? 0) * Math.PI / 4);
+        if (effect.kind === 'shot') ctx.translate(18 + progress * 22, 0);
+        paintProjectile();
+    }
+    ctx.restore();
+}
+
 function paint(now) {
     animation = 0;
     if (!width || !height) return;
     paintSpace();
     if (!frame) return;
-    const fraction = view.blend > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fraction = view.blend > 0 && !reducedMotion
         ? Math.min(1, (now - sampleAt) / view.blend) : 1;
     for (const item of frame.items) {
+        if (item.kind === 'Projectile') continue;
         paintItem(item, displayedPosition(item, previous.get(item.id), fraction), item.id === getSelection());
     }
-    if (fraction < 1) redraw();
+    for (const item of frame.items) {
+        if (item.kind === 'Projectile') paintItem(item, displayedPosition(item, previous.get(item.id), fraction), false);
+    }
+    const active = effects.active(now);
+    for (const effect of active) paintEffect(effect, reducedMotion);
+    if (fraction < 1 || active.length) redraw();
 }
 
 function redraw() {
@@ -225,12 +265,16 @@ training.addEventListener('click', () => {
 });
 
 observeBattle(next => {
-    const usePrevious = next.mode === view?.mode && next.game === view?.game;
+    const trainingReset = next.mode === 'training' && next.blend === 0;
+    const usePrevious = !trainingReset && next.mode === view?.mode && next.game === view?.game && next.player === view?.player;
     previous = new Map((usePrevious ? frame?.items ?? [] : []).map(item => [item.id, item]));
     const initial = !frame?.items.length || !usePrevious;
+    sampleAt = performance.now();
+    if (!usePrevious || !next.frame) effects.reset();
+    else if (next.mode === 'live' || next.mode === 'training')
+        effects.observe(frame?.items ?? [], next.frame.items, sampleAt);
     frame = next.frame;
     view = next;
-    sampleAt = performance.now();
     poster.hidden = Boolean(frame?.items.length);
     poster.textContent = frame?.archived ? 'Бой завершён. Корабли в архиве.'
         : next.mode === 'live' ? 'Ожидание объектов партии' : 'Нет активного боя';
@@ -241,3 +285,7 @@ observeBattle(next => {
     redraw();
 });
 observeSelection(() => { renderRoster(); redraw(); });
+window.addEventListener('play:receipt', event => {
+    effects.confirmedShot(event.detail, getBattle(), performance.now());
+    redraw();
+});

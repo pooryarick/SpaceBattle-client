@@ -44,6 +44,7 @@ observeBattle(view => {
     timer = setInterval(() => {
         if (!exercise.step()) return;
         if (exercise.remaining === 0) feedback.textContent = 'Все учебные цели поражены.';
+        else if (exercise.movementNotice) feedback.textContent = exercise.movementNotice;
         update(180);
     }, 220);
 });
