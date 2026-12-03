@@ -36,10 +36,41 @@ function setSession(next) {
     }
 }
 
-function endSession(reason) {
+function endSession(reason, options) {
     setSession(null);
     announce(reason);
-    showPage('login');
+    showPage('login', options);
+}
+
+export function chooseGame() {
+    const hint = 'Введите ID новой партии, доступной вашему игроку.';
+    const address = new URL(location.href);
+    if (address.searchParams.has('game')) {
+        address.searchParams.delete('game');
+        history.replaceState(null, '', address);
+    }
+    endSession(hint, { replace: true });
+    form.elements.game.value = '';
+    message.textContent = hint;
+    message.dataset.error = 'false';
+    form.elements.game.focus();
+}
+
+function gameSession(game, accessToken) {
+    const claims = tokenClaims(accessToken);
+    if (claims.game !== game || claims.expiresAt <= Date.now()) throw new Error('Токен для этой партии недействителен.');
+    return { ...claims, token: accessToken };
+}
+
+export function enterCreatedGame(game, accessToken) {
+    const next = gameSession(game, accessToken);
+    if (next.player !== active?.player) throw new Error('Сервер выдал токен другому пилоту.');
+    const address = new URL(location.href);
+    address.searchParams.set('game', game);
+    history.replaceState(null, '', address);
+    form.elements.game.value = game;
+    setSession(next);
+    return next;
 }
 
 export async function callGame(path, options = {}) {
@@ -67,9 +98,7 @@ form.addEventListener('submit', async event => {
         const { data } = await request('/auth/player-token', {
             method: 'POST', data: { game, login, password: fields.get('password') }
         });
-        const claims = tokenClaims(data?.accessToken);
-        if (claims.game !== game || claims.expiresAt <= Date.now()) throw new Error('Токен для этой партии недействителен.');
-        setSession({ ...claims, token: data.accessToken });
+        setSession(gameSession(game, data?.accessToken));
         message.textContent = '';
         announce('');
         showPage(byId('lobby') ? 'lobby' : 'battle');
