@@ -86,6 +86,7 @@ const active = () => history.find(run => !run.verdict) ?? null;
 
 async function request(path = '', options = {}) {
     const response = await fetch(root.href + path, { cache: 'no-store', signal: AbortSignal.timeout(6000), ...options });
+    if (response.status === 404 && !path) throw new Error('Включите модуль Dashboard API на сервере.');
     const data = await response.json().catch(() => null);
     if (!response.ok) {
         const validation = data?.errors ? Object.values(data.errors).flat().join(' ') : null;
@@ -243,6 +244,7 @@ async function refresh() {
         render();
     } catch (failure) {
         if (current === requestNumber) {
+            get('lab-start').disabled = true;
             get('lab-status').dataset.tone = 'bad';
             set('lab-status', failure.message);
         }
@@ -276,7 +278,7 @@ async function command(path, payload) {
 
 form.addEventListener('submit', event => {
     event.preventDefault();
-    if (active()) return;
+    if (active() || get('lab-start').disabled) return;
     const payload = Object.fromEntries(new FormData(form));
     for (const field of numbers) payload[field] = Number(payload[field]);
     command('', payload);

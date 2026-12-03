@@ -133,50 +133,28 @@
         </section>
 
         <div class="section-heading" id="engine"><h2>Игровой движок</h2><span class="stamp" id="engine-config">—</span></div>
-        <section class="panel-grid wide-left" aria-label="Очереди и игровой цикл">
-            <article class="panel">
-                <header class="panel-head">
-                    <div><h3>Очереди и задержки</h3><p id="engine-chart-unit">Ожидание команды и время кванта · мс</p></div>
-                    <div class="segment" aria-label="Показатель движка">
-                        <button id="show-wait" type="button" aria-pressed="true">Время</button>
-                        <button id="show-queue" type="button" aria-pressed="false">Очередь</button>
-                    </div>
-                </header>
-                <div class="chart compact" id="engine-chart"><canvas aria-label="График показателей движка" role="img"></canvas><div class="chart-empty">Ожидание данных</div><output class="chart-tip" hidden></output></div>
-                <div class="legend panel-legend" id="engine-legend" aria-label="Ряды графика движка"></div>
-            </article>
-            <article class="panel">
-                <header class="panel-head"><div><h3>Игровой цикл</h3><p>Сводка за выбранный период</p></div></header>
-                <dl class="process-stats">
-                    <div><dt>Обработано команд</dt><dd id="game-commands">—</dd></div>
-                    <div><dt>Выполнено квантов</dt><dd id="game-quanta">—</dd></div>
-                    <div><dt>Квантов сверх бюджета</dt><dd id="game-overruns">—</dd></div>
-                    <div><dt>Ошибки движка</dt><dd id="runtime-errors">—</dd></div>
-                </dl>
-            </article>
-        </section>
         <section class="panel table-panel" aria-labelledby="workers-heading">
-            <header class="panel-head"><div><h3 id="workers-heading">Игровые потоки</h3><p>Входящие очереди и выполнение команд</p></div></header>
+            <header class="panel-head"><h3 id="workers-heading">Игровые потоки</h3></header>
             <div class="table-scroll" role="region" tabindex="0" aria-label="Игровые потоки">
                 <table>
-                    <thead><tr><th scope="col">Поток</th><th scope="col">Статус</th><th scope="col">Игры</th><th scope="col">Входящая очередь</th><th scope="col">Занятость</th><th scope="col">Обработано входящих</th><th scope="col">Задачи планировщика</th><th scope="col">Отклонено</th></tr></thead>
-                    <tbody id="worker-rows"><tr><td colspan="8" class="table-empty">Ожидание данных</td></tr></tbody>
+                    <thead><tr><th scope="col">Поток</th><th scope="col">Статус</th><th scope="col">Игры</th></tr></thead>
+                    <tbody id="worker-rows"><tr><td colspan="3" class="table-empty">Ожидание данных</td></tr></tbody>
                 </table>
             </div>
         </section>
         <section class="panel table-panel" aria-labelledby="games-heading">
-            <header class="panel-head"><div><h3 id="games-heading">Игры</h3><p>Счётчики с момента загрузки игры в движок</p></div></header>
+            <header class="panel-head"><h3 id="games-heading">Игры</h3></header>
             <div class="table-scroll" role="region" tabindex="0" aria-label="Игры">
                 <table>
-                    <thead><tr><th scope="col">Игра</th><th scope="col">Статус</th><th scope="col">Поток</th><th scope="col">В очереди</th><th scope="col">Команды</th><th scope="col">Кванты</th><th scope="col">Сверх бюджета</th><th scope="col">Средний квант</th><th scope="col">Среднее ожидание</th></tr></thead>
-                    <tbody id="game-rows"><tr><td colspan="9" class="table-empty">Ожидание данных</td></tr></tbody>
+                    <thead><tr><th scope="col">Игра</th><th scope="col">Статус</th><th scope="col">Поток</th></tr></thead>
+                    <tbody id="game-rows"><tr><td colspan="3" class="table-empty">Ожидание данных</td></tr></tbody>
                 </table>
             </div>
         </section>
         <section id="lab" class="load-lab" aria-labelledby="lab-heading">
             <div class="section-heading lab-heading">
                 <div><h2 id="lab-heading">Нагрузочная лаборатория</h2><p>Штатные очереди и игровой цикл на отдельных тестовых потоках</p></div>
-                <span id="lab-status" class="lab-status" data-tone="idle" role="status">Готова к запуску</span>
+                <span id="lab-status" class="lab-status" data-tone="idle" role="status">Проверка соединения</span>
             </div>
             <div class="panel-grid lab-grid">
                 <article class="panel lab-settings">
@@ -211,7 +189,7 @@
                             </div>
                         </details>
                         <div class="lab-buttons">
-                            <button class="button lab-primary" type="submit" id="lab-start">Запустить прогон</button>
+                            <button class="button lab-primary" type="submit" id="lab-start" disabled>Запустить прогон</button>
                             <button class="button" type="button" id="lab-stop" disabled>Остановить</button>
                         </div>
                         <p id="lab-error" class="lab-error" role="alert" hidden></p>

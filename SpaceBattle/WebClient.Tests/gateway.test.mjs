@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { once } from 'node:events';
+import test from 'node:test';
+import { createClientServer } from '../../server.mjs';
+
+async function listen(t, server) {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    return 'http://127.0.0.1:' + server.address().port;
+}
+
+test('client serves browser assets and forwards only the required API routes', async t => {
+    const calls = [];
+    const backend = await listen(t, http.createServer(async (request, response) => {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        calls.push({
+            method: request.method, url: request.url, authorization: request.headers.authorization,
+            lab: request.headers['x-spacebattle-lab'], body: Buffer.concat(chunks).toString()
+        });
+        response.writeHead(202, { 'Content-Type': 'application/json', 'Retry-After': '2' });
+        response.end('{"ok":true}');
+    }));
+    const client = await listen(t, createClientServer(backend + '/server'));
+
+    for (const page of ['/play/', '/dashboard/']) {
+        const response = await fetch(client + page);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('content-type'), /text\/html/);
+        assert.match(await response.text(), /SpaceBattle/);
+    }
+    const script = await fetch(client + '/play/session.mjs', { method: 'HEAD' });
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type'), /javascript/);
+    assert.equal(await script.text(), '');
+
+    const body = '{"parameters":{}}';
+    const rules = await fetch(client + '/games/my%20game/rules?revision=2', {
+        method: 'PUT', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' }, body
+    });
+    assert.equal(rules.status, 202);
+    assert.equal(rules.headers.get('retry-after'), '2');
+    assert.deepEqual(await rules.json(), { ok: true });
+
+    const run = await fetch(client + '/dashboard/lab/runs', {
+        method: 'POST', headers: { 'X-SpaceBattle-Lab': '1' }, body: '{}'
+    });
+    assert.equal(run.status, 202);
+    await run.text();
+
+    const transfer = await fetch(client + '/games/my%20game/transfer', { method: 'POST' });
+    assert.equal(transfer.status, 404);
+    const crossOrigin = await fetch(client + '/messages', { method: 'POST', headers: { Origin: 'https://other.test' } });
+    assert.equal(crossOrigin.status, 403);
+    assert.deepEqual(calls, [
+        { method: 'PUT', url: '/server/games/my%20game/rules?revision=2', authorization: 'Bearer token', lab: undefined, body },
+        { method: 'POST', url: '/server/dashboard/lab/runs', authorization: undefined, lab: '1', body: '{}' }
+    ]);
+});
+
+test('client loads without API and returns an explicit error for failed upstream requests', async t => {
+    const backend = await listen(t, http.createServer(request => request.socket.destroy()));
+    const client = await listen(t, createClientServer(backend));
+    const page = await fetch(client + '/');
+    assert.equal(new URL(page.url).pathname, '/play/');
+    assert.match(await page.text(), /SpaceBattle/);
+    const response = await fetch(client + '/programs/languages');
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /SpaceBattle/);
+});

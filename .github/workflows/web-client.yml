@@ -14,6 +14,8 @@ jobs:
         with:
           node-version: 24
       - name: Check browser modules
-        run: find SpaceBattle/SpaceBattle.Http/wwwroot/play -name '*.mjs' -exec node --check {} \;
+        run: |
+          node --check server.mjs
+          find SpaceBattle/SpaceBattle.Http/wwwroot \( -name '*.mjs' -o -name '*.js' \) -exec node --check '{}' \;
       - name: Run client tests
         run: node --test SpaceBattle/WebClient.Tests/*.test.mjs

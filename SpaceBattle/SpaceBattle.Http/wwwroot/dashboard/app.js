@@ -19,7 +19,7 @@ const stateNames = {
     Moved: 'Перенесена', Stopping: 'Останавливается', Stopped: 'Остановлен', Faulted: 'Сбой'
 };
 const httpFields = ['completed', 'success', 'clientErrors', 'serverErrors', 'unavailable', 'cancelled', 'totalMs'];
-const state = { minutes: 5, paused: false, frozenAt: null, points: [], view: [], data: null, resource: 'cpu', engine: 'wait' };
+const state = { minutes: 5, paused: false, frozenAt: null, points: [], view: [], data: null, resource: 'cpu' };
 
 function mergeHttp(intervals, limits) {
     const totals = { completed: 0, success: 0, clientErrors: 0, serverErrors: 0, unavailable: 0, cancelled: 0, totalMs: 0 };
@@ -242,20 +242,14 @@ const chartConfigs = {
         series('5xx', colors.red, p => p.total.serverErrors / p.seconds)
     ] },
     cpu: { unit: ' %', floor: 1, emptyText: 'Нет данных', series: [
-        series('CPU процесса', colors.blue, p => p.cpuPct), series('Занятость потоков', colors.mint, p => p.workerBusyPct)
+        series('CPU процесса', colors.blue, p => p.cpuPct)
     ] },
     memory: { unit: ' МиБ', floor: 4, emptyText: 'Нет данных', series: [
         series('RSS', colors.violet, p => mib(p.rssBytes)), series('Куча .NET', colors.mint, p => mib(p.managedBytes)),
         series('Частная', colors.blue, p => mib(p.privateBytes))
-    ] },
-    wait: { unit: ' мс', floor: .1, emptyText: 'Команды ещё не выполнялись', series: [
-        series('Среднее ожидание', colors.amber, p => p.waitMs), series('Средний квант', colors.blue, p => p.quantumMs)
-    ] },
-    queue: { unit: '', floor: 4, emptyText: 'Нет данных', series: [
-        series('Во входящих очередях', colors.violet, p => p.queueDepth), series('Активные HTTP', colors.mint, p => p.inFlight)
     ] }
 };
-const charts = Object.fromEntries(['latency', 'resource', 'traffic', 'engine'].map(
+const charts = Object.fromEntries(['latency', 'resource', 'traffic'].map(
     name => [name, new LineChart(`${name}-chart`, `${name}-legend`)]
 ));
 
@@ -322,14 +316,11 @@ function renderRuntime(data, latest) {
         set('engine-config', '—');
     }
     renderRows('worker-rows', (runtime?.workers ?? []).map(worker => [
-        worker.threadId ? `${worker.id} · #${worker.threadId}` : worker.id, statusWord(worker.state), count(worker.games),
-        worker.queueDepth == null ? '—' : `${count(worker.queueDepth)} / ${count(data.inboxCapacity)}`, pct(worker.busyPct),
-        count(worker.inboxCommands), count(worker.scheduledCommands), marked(count(worker.rejected), worker.rejected ? 'warn' : '')
-    ]), 8, runtime ? 'Нет игровых потоков' : 'Ожидание данных');
+        worker.threadId ? `${worker.id} · #${worker.threadId}` : worker.id, statusWord(worker.state), count(worker.games)
+    ]), 3, runtime ? 'Нет игровых потоков' : 'Ожидание данных');
     renderRows('game-rows', (runtime?.games ?? []).map(game => [
-        game.id, statusWord(game.state), game.worker ?? '—', count(game.queueDepth), count(game.commands),
-        count(game.quanta), marked(count(game.overruns), game.overruns ? 'warn' : ''), ms(game.quantumMs), ms(game.waitMs)
-    ]), 9, runtime ? 'Нет загруженных игр' : 'Ожидание данных');
+        game.id, statusWord(game.state), game.worker ?? '—'
+    ]), 3, runtime ? 'Нет загруженных игр' : 'Ожидание данных');
 }
 
 function render() {
@@ -344,14 +335,13 @@ function render() {
     charts.latency.update(points, domain, chartConfigs.latency);
     charts.resource.update(points, domain, chartConfigs[state.resource]);
     charts.traffic.update(points, domain, chartConfigs.traffic);
-    charts.engine.update(points, domain, chartConfigs[state.engine]);
     renderSparks();
     get('export').disabled = !latest;
     renderRuntime(state.paused ? state.frozenData ?? data : data, latest);
     set('sample-time', latest ? `Последний замер ${secondClock.format(latest.at)}` : 'Последний замер —');
     if (!latest) {
         for (const id of ['traffic', 'latency', 'cpu', 'memory', 'overload', 'gc', 'gc-pause', 'pool-threads',
-            'pool-queue', 'game-commands', 'game-quanta', 'game-overruns', 'runtime-errors']) set(id, '—');
+            'pool-queue']) set(id, '—');
         set('traffic-detail', 'запросов / с');
         set('latency-detail', 'за выбранный период');
         set('cpu-detail', 'доля доступных CPU');
@@ -377,10 +367,6 @@ function render() {
     set('gc-pause', ms(sum(points, 'gcPauseMs')));
     set('pool-threads', count(latest.poolThreads));
     set('pool-queue', count(latest.poolQueue));
-    set('game-commands', count(sum(points, 'gameCommands')));
-    set('game-quanta', count(sum(points, 'quanta')));
-    set('game-overruns', count(sum(points, 'overruns')));
-    set('runtime-errors', count(sum(points, 'runtimeErrors')));
     renderRows('route-rows', data.routes.map((label, index) => {
         const route = mergeHttp(points.map(point => point.http[index]), data.bucketLimitsMs);
         const [method, path] = label.split(' ');
@@ -418,6 +404,7 @@ async function refresh(reload = false) {
     }
     try {
         const response = await fetch(`./api?${query}`, { cache: 'no-store', signal: request.signal });
+        if (response.status === 404) throw new Error('Включите модуль Dashboard API на сервере.');
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const { points, ...data } = await response.json();
         if (pending !== request) return;
@@ -480,19 +467,14 @@ document.querySelectorAll('input[name="minutes"]').forEach(input => input.addEve
     refresh(true);
 }));
 
-function selectMode(first, second, key, firstValue, secondValue) {
-    for (const [id, value] of [[first, firstValue], [second, secondValue]]) {
-        get(id).addEventListener('click', () => {
-            state[key] = value;
-            get(first).setAttribute('aria-pressed', String(value === firstValue));
-            get(second).setAttribute('aria-pressed', String(value === secondValue));
-            set('engine-chart-unit', state.engine === 'wait' ? 'Ожидание команды и время кванта · мс' : 'Глубина очереди и активные запросы');
-            render();
-        });
-    }
+for (const mode of ['cpu', 'memory']) {
+    get('show-' + mode).addEventListener('click', () => {
+        state.resource = mode;
+        get('show-cpu').setAttribute('aria-pressed', String(mode === 'cpu'));
+        get('show-memory').setAttribute('aria-pressed', String(mode === 'memory'));
+        render();
+    });
 }
-selectMode('show-cpu', 'show-memory', 'resource', 'cpu', 'memory');
-selectMode('show-wait', 'show-queue', 'engine', 'wait', 'queue');
 
 get('export').addEventListener('click', () => {
     const columns = {
@@ -503,10 +485,7 @@ get('export').addEventListener('click', () => {
         http_p95_ms: p => p.total.p95, http_p99_ms: p => p.total.p99, http_max_ms: p => p.total.maxMs,
         cpu_pct: p => p.cpuPct, rss_bytes: p => p.rssBytes, managed_bytes: p => p.managedBytes, private_bytes: p => p.privateBytes,
         gc_gen0: p => p.gc0, gc_gen1: p => p.gc1, gc_gen2: p => p.gc2, gc_pause_ms: p => p.gcPauseMs,
-        pool_threads: p => p.poolThreads, pool_queue: p => p.poolQueue, worker_busy_pct: p => p.workerBusyPct,
-        worker_inbox_depth: p => p.queueDepth, game_commands: p => p.gameCommands, game_quanta: p => p.quanta,
-        game_overruns: p => p.overruns, quantum_mean_ms: p => p.quantumMs, queue_wait_mean_ms: p => p.waitMs,
-        timed_game_messages: p => p.timedMessages, runtime_errors: p => p.runtimeErrors
+        pool_threads: p => p.poolThreads, pool_queue: p => p.poolQueue
     };
     const values = Object.values(columns);
     const rows = [Object.keys(columns).join(','), ...state.view.map(point => values.map(read => read(point) ?? '').join(','))];
