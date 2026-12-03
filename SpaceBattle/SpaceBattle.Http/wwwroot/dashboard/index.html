@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101421">
+    <title>SpaceBattle · Мониторинг</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./app.js"></script>
+    <script type="module" src="./lab.js"></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="#overview" class="brand"><span class="brand-mark" aria-hidden="true"></span>SpaceBattle</a>
+            <nav aria-label="Разделы мониторинга">
+                <a href="#overview">Обзор</a>
+                <a href="#http">HTTP</a>
+                <a href="#engine">Движок</a>
+                <a href="#lab">Нагрузка</a>
+            </nav>
+            <div class="connection" role="status" id="connection" data-state="loading">
+                <span class="status-dot" aria-hidden="true"></span><span id="connection-label">Подключение</span>
+            </div>
+        </div>
+    </header>
+
+    <main id="overview">
+        <div class="intro">
+            <div>
+                <h1>Мониторинг сервера</h1>
+                <div class="server-meta">
+                    <span id="server-state">Ожидание первого замера</span>
+                    <span id="server-uptime"></span>
+                    <span id="sample-rate"></span>
+                </div>
+            </div>
+            <div class="controls">
+                <fieldset class="range" aria-label="Интервал графиков">
+                    <label><input name="minutes" type="radio" value="1"><span>1 мин</span></label>
+                    <label><input name="minutes" type="radio" value="5" checked><span>5 мин</span></label>
+                    <label><input name="minutes" type="radio" value="15"><span>15 мин</span></label>
+                    <label><input name="minutes" type="radio" value="60"><span>1 ч</span></label>
+                </fieldset>
+                <button id="pause" class="button" type="button" aria-pressed="false">Пауза</button>
+                <button id="export" class="button export" type="button" disabled><span aria-hidden="true">↓</span> CSV</button>
+            </div>
+        </div>
+        <div id="notice" class="notice" role="status" hidden></div>
+
+        <section class="kpi-grid" aria-label="Ключевые показатели">
+            <article class="kpi" data-metric="traffic">
+                <span class="kpi-label">HTTP-трафик</span>
+                <strong id="traffic" class="kpi-value">—</strong>
+                <span id="traffic-detail" class="kpi-detail">запросов / с</span>
+                <canvas id="spark-traffic" class="spark" aria-hidden="true"></canvas>
+            </article>
+            <article class="kpi" data-metric="latency">
+                <span class="kpi-label">Задержка HTTP <em>p95</em></span>
+                <strong id="latency" class="kpi-value">—</strong>
+                <span id="latency-detail" class="kpi-detail">за выбранный период</span>
+                <canvas id="spark-latency" class="spark" aria-hidden="true"></canvas>
+            </article>
+            <article class="kpi" data-metric="cpu">
+                <span class="kpi-label">CPU процесса</span>
+                <strong id="cpu" class="kpi-value">—</strong>
+                <span id="cpu-detail" class="kpi-detail">доля доступных CPU</span>
+                <canvas id="spark-cpu" class="spark" aria-hidden="true"></canvas>
+            </article>
+            <article class="kpi" data-metric="memory">
+                <span class="kpi-label">Память <em>RSS</em></span>
+                <strong id="memory" class="kpi-value">—</strong>
+                <span id="memory-detail" class="kpi-detail">резидентная память</span>
+                <canvas id="spark-memory" class="spark" aria-hidden="true"></canvas>
+            </article>
+            <article class="kpi" data-metric="overload">
+                <span class="kpi-label">Перегрузка <em>503</em></span>
+                <strong id="overload" class="kpi-value">—</strong>
+                <span id="overload-detail" class="kpi-detail">за выбранный период</span>
+                <canvas id="spark-overload" class="spark" aria-hidden="true"></canvas>
+            </article>
+        </section>
+
+        <div class="section-heading" id="http"><h2>HTTP и ресурсы</h2><span id="sample-time" class="stamp">Последний замер —</span></div>
+        <section class="panel-grid wide-left" aria-label="Задержка HTTP и состояние процесса">
+            <article class="panel">
+                <header class="panel-head">
+                    <div><h3>Задержка HTTP</h3><p>Время обработки запроса · мс</p></div>
+                    <div class="legend" id="latency-legend" aria-label="Ряды графика задержки"></div>
+                </header>
+                <div class="chart" id="latency-chart"><canvas aria-label="График перцентилей HTTP" role="img"></canvas><div class="chart-empty">Ожидание данных</div><output class="chart-tip" hidden></output></div>
+            </article>
+            <article class="panel">
+                <header class="panel-head">
+                    <div><h3>Ресурсы процесса</h3><p>Нагрузка и память .NET</p></div>
+                    <div class="segment" aria-label="Ресурс процесса">
+                        <button id="show-cpu" type="button" aria-pressed="true">CPU</button>
+                        <button id="show-memory" type="button" aria-pressed="false">Память</button>
+                    </div>
+                </header>
+                <div class="chart" id="resource-chart"><canvas aria-label="График ресурсов процесса" role="img"></canvas><div class="chart-empty">Ожидание данных</div><output class="chart-tip" hidden></output></div>
+                <div class="legend panel-legend" id="resource-legend" aria-label="Ряды графика ресурсов"></div>
+            </article>
+        </section>
+
+        <section class="panel-grid wide-left secondary-grid" aria-label="HTTP-трафик и среда .NET">
+            <article class="panel">
+                <header class="panel-head">
+                    <div><h3>Пропускная способность</h3><p>Завершение запросов · запросов / с</p></div>
+                    <div class="legend" id="traffic-legend" aria-label="Ряды графика трафика"></div>
+                </header>
+                <div class="chart compact" id="traffic-chart"><canvas aria-label="График HTTP-трафика" role="img"></canvas><div class="chart-empty">Ожидание данных</div><output class="chart-tip" hidden></output></div>
+            </article>
+            <article class="panel">
+                <header class="panel-head"><div><h3>Среда .NET</h3><p>Сборка мусора и пул потоков</p></div></header>
+                <dl class="process-stats">
+                    <div><dt>Сборки GC <small>Gen 0 / 1 / 2</small></dt><dd id="gc">—</dd></div>
+                    <div><dt>Паузы GC <small>за период</small></dt><dd id="gc-pause">—</dd></div>
+                    <div><dt>Потоки ThreadPool</dt><dd id="pool-threads">—</dd></div>
+                    <div><dt>Задачи в очереди ThreadPool</dt><dd id="pool-queue">—</dd></div>
+                </dl>
+            </article>
+        </section>
+
+        <section class="panel table-panel" aria-labelledby="routes-heading">
+            <header class="panel-head"><div><h3 id="routes-heading">HTTP-маршруты</h3><p>Сводка за выбранный период</p></div></header>
+            <div class="table-scroll route-scroll" role="region" tabindex="0" aria-label="HTTP-маршруты">
+                <table>
+                    <thead><tr><th scope="col">Маршрут</th><th scope="col">Ответы</th><th scope="col">Запр. / с</th><th scope="col">2xx</th><th scope="col">4xx</th><th scope="col">5xx</th><th scope="col">503</th><th scope="col">Отмены</th><th scope="col">Средняя</th><th scope="col">p50</th><th scope="col">p95</th><th scope="col">p99</th><th scope="col">Макс.</th></tr></thead>
+                    <tbody id="route-rows"><tr><td colspan="13" class="table-empty">Ожидание данных</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="section-heading" id="engine"><h2>Игровой движок</h2><span class="stamp" id="engine-config">—</span></div>
+        <section class="panel-grid wide-left" aria-label="Очереди и игровой цикл">
+            <article class="panel">
+                <header class="panel-head">
+                    <div><h3>Очереди и задержки</h3><p id="engine-chart-unit">Ожидание команды и время кванта · мс</p></div>
+                    <div class="segment" aria-label="Показатель движка">
+                        <button id="show-wait" type="button" aria-pressed="true">Время</button>
+                        <button id="show-queue" type="button" aria-pressed="false">Очередь</button>
+                    </div>
+                </header>
+                <div class="chart compact" id="engine-chart"><canvas aria-label="График показателей движка" role="img"></canvas><div class="chart-empty">Ожидание данных</div><output class="chart-tip" hidden></output></div>
+                <div class="legend panel-legend" id="engine-legend" aria-label="Ряды графика движка"></div>
+            </article>
+            <article class="panel">
+                <header class="panel-head"><div><h3>Игровой цикл</h3><p>Сводка за выбранный период</p></div></header>
+                <dl class="process-stats">
+                    <div><dt>Обработано команд</dt><dd id="game-commands">—</dd></div>
+                    <div><dt>Выполнено квантов</dt><dd id="game-quanta">—</dd></div>
+                    <div><dt>Квантов сверх бюджета</dt><dd id="game-overruns">—</dd></div>
+                    <div><dt>Ошибки движка</dt><dd id="runtime-errors">—</dd></div>
+                </dl>
+            </article>
+        </section>
+        <section class="panel table-panel" aria-labelledby="workers-heading">
+            <header class="panel-head"><div><h3 id="workers-heading">Игровые потоки</h3><p>Входящие очереди и выполнение команд</p></div></header>
+            <div class="table-scroll" role="region" tabindex="0" aria-label="Игровые потоки">
+                <table>
+                    <thead><tr><th scope="col">Поток</th><th scope="col">Статус</th><th scope="col">Игры</th><th scope="col">Входящая очередь</th><th scope="col">Занятость</th><th scope="col">Обработано входящих</th><th scope="col">Задачи планировщика</th><th scope="col">Отклонено</th></tr></thead>
+                    <tbody id="worker-rows"><tr><td colspan="8" class="table-empty">Ожидание данных</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+        <section class="panel table-panel" aria-labelledby="games-heading">
+            <header class="panel-head"><div><h3 id="games-heading">Игры</h3><p>Счётчики с момента загрузки игры в движок</p></div></header>
+            <div class="table-scroll" role="region" tabindex="0" aria-label="Игры">
+                <table>
+                    <thead><tr><th scope="col">Игра</th><th scope="col">Статус</th><th scope="col">Поток</th><th scope="col">В очереди</th><th scope="col">Команды</th><th scope="col">Кванты</th><th scope="col">Сверх бюджета</th><th scope="col">Средний квант</th><th scope="col">Среднее ожидание</th></tr></thead>
+                    <tbody id="game-rows"><tr><td colspan="9" class="table-empty">Ожидание данных</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+        <section id="lab" class="load-lab" aria-labelledby="lab-heading">
+            <div class="section-heading lab-heading">
+                <div><h2 id="lab-heading">Нагрузочная лаборатория</h2><p>Штатные очереди и игровой цикл на отдельных тестовых потоках</p></div>
+                <span id="lab-status" class="lab-status" data-tone="idle" role="status">Готова к запуску</span>
+            </div>
+            <div class="panel-grid lab-grid">
+                <article class="panel lab-settings">
+                    <header class="panel-head"><div><h3>Настройка прогона</h3><p>Один прогон за раз</p></div></header>
+                    <div class="lab-presets" aria-label="Готовые сценарии">
+                        <button class="button" type="button" data-lab-preset="smoke">Быстрый</button>
+                        <button class="button" type="button" data-lab-preset="ramp">Разгон</button>
+                        <button class="button" type="button" data-lab-preset="burst">Всплески</button>
+                    </div>
+                    <form id="lab-form" class="lab-form">
+                        <label>Сценарий
+                            <select name="workload"><option value="messages">Игровые сообщения</option><option value="inbox">Входящая очередь</option><option value="collisions">Столкновения</option></select>
+                        </label>
+                        <label>Профиль
+                            <select name="profile"><option value="steady">Ровная нагрузка</option><option value="ramp">Плавный разгон</option><option value="burst">Периодические всплески</option></select>
+                        </label>
+                        <label>Очередь
+                            <select name="queue"><option value="priority">С приоритетами</option><option value="fifo">FIFO</option></select>
+                        </label>
+                        <div class="lab-fields">
+                            <label>Длительность, с <input required name="durationSeconds" type="number" min="2" max="45" value="12"></label>
+                            <label>Пик, команд/с <input required name="rate" type="number" min="20" max="2000" value="600"></label>
+                            <label>Потоки <input required name="workers" type="number" min="1" max="4" value="2"></label>
+                            <label>Лимит на поток <input required name="capacity" type="number" min="4" max="512" value="128"></label>
+                        </div>
+                        <details class="lab-advanced">
+                            <summary>Работа команды и бюджеты</summary>
+                            <div class="lab-fields">
+                                <label>Работа команды, мкс <input required name="workMicroseconds" type="number" min="0" max="1500" value="0"></label>
+                                <label>Бюджет p95, мс <input required name="waitBudgetMs" type="number" min=".1" max="5000" step=".1" value="20"></label>
+                                <label>Бюджет отказов, % <input required name="rejectionBudgetPct" type="number" min="0" max="100" step=".1" value="1"></label>
+                            </div>
+                        </details>
+                        <div class="lab-buttons">
+                            <button class="button lab-primary" type="submit" id="lab-start">Запустить прогон</button>
+                            <button class="button" type="button" id="lab-stop" disabled>Остановить</button>
+                        </div>
+                        <p id="lab-error" class="lab-error" role="alert" hidden></p>
+                    </form>
+                </article>
+                <article class="panel lab-run">
+                    <header class="panel-head">
+                        <div><h3 id="lab-run-title">Текущий прогон</h3><p id="lab-run-subtitle">Выберите сценарий и запустите нагрузку</p></div>
+                        <div class="lab-buttons">
+                            <button class="button" type="button" id="lab-repeat" disabled>Повторить</button>
+                            <button class="button" type="button" id="lab-baseline" disabled aria-pressed="false">В базу</button>
+                            <button class="button export" type="button" id="lab-csv" disabled>↓ CSV</button>
+                        </div>
+                    </header>
+                    <div class="lab-progress"><progress id="lab-progress" value="0" max="1" aria-label="Ход прогона"></progress><span id="lab-time">—</span></div>
+                    <dl class="lab-kpis">
+                        <div><dt>Выполнено</dt><dd id="lab-completed">—</dd></div>
+                        <div><dt>Ожидание p95</dt><dd id="lab-p95">—</dd></div>
+                        <div><dt>Отказы</dt><dd id="lab-rejected">—</dd></div>
+                        <div><dt>Пик в системе</dt><dd id="lab-peak">—</dd></div>
+                    </dl>
+                    <p id="lab-verdict" class="lab-verdict">Здесь появится результат проверки бюджетов.</p>
+                    <header class="panel-head lab-chart-head"><div><h3>Пропускная способность</h3><p>Команд / с во время прогона</p></div><div id="lab-rate-legend" class="legend" aria-label="Ряды пропускной способности"></div></header>
+                    <div class="chart compact" id="lab-rate-chart"><canvas aria-label="График пропускной способности прогона" role="img"></canvas><div class="chart-empty">Ожидание прогона</div><output class="chart-tip" hidden></output></div>
+                </article>
+            </div>
+            <div class="panel-grid lab-charts">
+                <article class="panel">
+                    <header class="panel-head"><div><h3>Задержка команд</h3><p>Ожидание, работа и помеченные команды · мс</p></div><div id="lab-latency-legend" class="legend" aria-label="Ряды задержек"></div></header>
+                    <div class="chart" id="lab-latency-chart"><canvas aria-label="График задержек прогона" role="img"></canvas><div class="chart-empty">Ожидание прогона</div><output class="chart-tip" hidden></output></div>
+                </article>
+                <article class="panel">
+                    <header class="panel-head"><div><h3>Насыщение очередей</h3><p>Ожидающие и выполняемые команды</p></div><div id="lab-depth-legend" class="legend" aria-label="Ряды очередей"></div></header>
+                    <div class="chart" id="lab-depth-chart"><canvas aria-label="График насыщения очередей" role="img"></canvas><div class="chart-empty">Ожидание прогона</div><output class="chart-tip" hidden></output></div>
+                </article>
+            </div>
+            <nav class="lab-chart-links" aria-label="Графики нагрузочного теста">
+                <a href="#lab-volume">Объём и ошибки</a>
+                <a href="#lab-timing">Задержки и лимиты</a>
+                <a href="#lab-history-heading">История прогонов</a>
+            </nav>
+            <section class="lab-diagnostics" id="lab-volume" aria-labelledby="lab-volume-heading">
+                <h3 id="lab-volume-heading">Объём и ошибки</h3>
+                <div class="panel-grid" id="lab-volume-charts"></div>
+            </section>
+            <section class="lab-diagnostics" id="lab-timing" aria-labelledby="lab-timing-heading">
+                <h3 id="lab-timing-heading">Задержки и лимиты</h3>
+                <div class="panel-grid" id="lab-timing-charts"></div>
+            </section>
+            <template id="lab-chart-card">
+                <article class="panel">
+                    <header class="panel-head"><div><h4></h4><p></p></div><div class="legend"></div></header>
+                    <div class="chart compact"><canvas role="img"></canvas><div class="chart-empty">Ожидание прогона</div><output class="chart-tip" hidden></output></div>
+                </article>
+            </template>
+            <section class="panel table-panel" aria-labelledby="lab-compare-heading" id="lab-compare" hidden>
+                <header class="panel-head"><div><h3 id="lab-compare-heading">Сравнение с базой</h3><p id="lab-compare-note"></p></div><button class="button" id="lab-unpin" type="button">Снять базу</button></header>
+                <div id="lab-compare-charts" class="lab-compare-charts"></div>
+                <div class="table-scroll" role="region" tabindex="0" aria-label="Сравнение прогонов">
+                    <table><thead><tr><th scope="col">Показатель</th><th scope="col">База</th><th scope="col">Выбранный</th><th scope="col">Разница</th></tr></thead><tbody id="lab-compare-rows"></tbody></table>
+                </div>
+            </section>
+            <section class="panel table-panel" aria-labelledby="lab-history-heading">
+                <header class="panel-head"><div><h3 id="lab-history-heading">История прогонов</h3><p>Последние 14 прогонов в этом процессе</p></div></header>
+                <div class="table-scroll route-scroll" role="region" tabindex="0" aria-label="История прогонов">
+                    <table><thead><tr><th scope="col">Запуск</th><th scope="col">Сценарий</th><th scope="col">Профиль</th><th scope="col">Выполнено</th><th scope="col">p95</th><th scope="col">Отказы</th><th scope="col">Результат</th><th scope="col">Графики</th></tr></thead>
+                    <tbody id="lab-history"><tr><td colspan="8" class="table-empty">Прогонов пока нет</td></tr></tbody></table>
+                </div>
+            </section>
+        </section>
+    </main>
+</body>
+</html>

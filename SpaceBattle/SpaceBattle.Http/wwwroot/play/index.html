@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b101d">
+    <title>SpaceBattle · Центр управления флотом</title>
+    <link rel="stylesheet" href="./theme.css">
+    <script type="module" src="./shell.mjs"></script>
+    <script type="module" src="./session.mjs"></script>
+    <script type="module" src="./lobby.mjs"></script>
+    <script type="module" src="./radar.mjs"></script>
+    <script type="module" src="./live-battle.mjs"></script>
+    <script type="module" src="./orders.mjs"></script>
+    <script type="module" src="./bots.mjs"></script>
+    <script type="module" src="./replays.mjs"></script>
+    <script type="module" src="./training.mjs"></script>
+    <script type="module" src="./pilot-panel.mjs"></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Перейти к игре</a>
+    <header class="topbar">
+        <div class="top-inner">
+            <a class="brand" href="#battle"><span class="brand-mark" aria-hidden="true"></span>Space<span>Battle</span></a>
+            <nav class="nav" aria-label="Разделы игры">
+                <a href="#battle" data-tab="battle" aria-current="page">Бой</a>
+                <a href="#lobby" data-tab="lobby">Лобби</a>
+                <a href="#bots" data-tab="bots">Боты</a>
+                <a href="#replays" data-tab="replays">Повторы</a>
+                <a href="#login" data-tab="login">Аккаунт</a>
+            </nav>
+            <span id="connection" class="connection" data-tone="muted" role="status">Автономно</span>
+        </div>
+    </header>
+    <main id="main">
+        <div id="announcements" class="announcements" aria-live="polite"></div>
+        <section id="replays" data-page hidden>
+            <div class="section-title"><div><h1>Повторы боёв</h1><p>Записывайте снимки матча и переносите запись одним JSON-файлом.</p></div></div>
+            <section class="surface narrow">
+                <header class="surface-head"><h2>Последняя запись</h2></header>
+                <div class="panel-body form-layout">
+                    <p class="subtle" id="replay-summary">Записи ещё нет. Начните её на карте во время боя.</p>
+                    <div class="toolbar">
+                        <button id="replay-open" class="primary" type="button" disabled>Смотреть на карте</button>
+                        <button id="replay-export" type="button" disabled>Скачать JSON</button>
+                    </div>
+                    <label>Импорт записи <input id="replay-import" type="file" accept=".json,application/json"></label>
+                    <output id="replay-note" aria-live="polite" class="feedback"></output>
+                </div>
+            </section>
+        </section>
+        <section id="bots" data-page hidden>
+            <div class="section-title"><div><h1>Арена ботов</h1><p>Программа читает состояние своего флота и выдаёт один приказ за ход.</p></div></div>
+            <div class="workbench-layout">
+                <section class="surface">
+                    <header class="surface-head"><h2>Редактор</h2><span id="bot-size" class="subtle"></span></header>
+                    <div class="panel-body">
+                        <form class="form-layout" id="bot-form">
+                            <label>Язык <select name="language" id="bot-language" aria-describedby="bot-feedback" disabled></select></label>
+                            <label>Программа <textarea id="bot-source" name="source" class="code-input" rows="13" spellcheck="false" autocapitalize="off" autocomplete="off" required></textarea></label>
+                            <div class="toolbar">
+                                <button id="bot-upload" type="submit" disabled>Загрузить</button>
+                                <button id="bot-run" class="primary" type="button" disabled>Выполнить ход</button>
+                            </div>
+                        </form>
+                        <output id="bot-feedback" class="feedback" aria-live="polite"></output>
+                    </div>
+                </section>
+                <section class="surface">
+                    <header class="surface-head"><h2>Исходы ходов</h2></header>
+                    <div class="panel-body form-layout">
+                        <p id="bot-context" class="subtle">Войдите и запустите бой, чтобы отправить программу на сервер.</p>
+                        <ol id="bot-history" class="order-log"></ol>
+                    </div>
+                </section>
+            </div>
+        </section>
+        <section id="lobby" data-page hidden>
+            <div class="section-title"><div><h1>Лобби</h1><p id="lobby-meta">Войдите, чтобы подключиться к партии.</p></div></div>
+            <div class="lobby-layout">
+                <section class="surface" aria-labelledby="setup-title">
+                    <header class="surface-head"><h2 id="setup-title">Состав флота</h2></header>
+                    <div class="panel-body">
+                        <form id="lobby-form" class="form-layout">
+                            <label>ID второго пилота <input name="opponent" maxlength="150" required></label>
+                            <label>Режим
+                                <select name="preset">
+                                    <option value="duel">Дуэль · по одному истребителю</option>
+                                    <option value="escort">Эскорт · два истребителя и заправщик</option>
+                                    <option value="squadron">Эскадрилья · три истребителя</option>
+                                </select>
+                            </label>
+                            <div class="toolbar">
+                                <button class="primary" type="submit" id="lobby-propose" disabled>Предложить флот</button>
+                                <a class="button" href="#login" id="lobby-login">Войти</a>
+                            </div>
+                        </form>
+                        <output class="feedback" id="lobby-message" aria-live="polite"></output>
+                    </div>
+                </section>
+                <section class="surface" aria-labelledby="proposal-title">
+                    <header class="surface-head"><h2 id="proposal-title">Согласование</h2><span id="revision" class="subtle"></span></header>
+                    <div class="panel-body form-layout">
+                        <p id="proposal-detail" class="subtle">Здесь появится предложение.</p>
+                        <ul class="lobby-participants" id="participants"></ul>
+                        <div class="toolbar">
+                            <button id="lobby-confirm" type="button" disabled>Подтвердить</button>
+                            <button id="lobby-start" class="primary" type="button" disabled>Начать бой</button>
+                            <a id="lobby-enter" class="button primary" href="#battle" hidden>Перейти к бою</a>
+                        </div>
+                    </div>
+                </section>
+                <section class="surface" id="invite" hidden>
+                    <header class="surface-head"><h2>Приглашение</h2></header>
+                    <div class="panel-body form-layout">
+                        <label>Ссылка на вход в партию <input id="invite-url" readonly></label>
+                        <button id="invite-copy" type="button">Скопировать ссылку</button>
+                        <output id="invite-feedback" class="feedback" aria-live="polite"></output>
+                    </div>
+                </section>
+            </div>
+        </section>
+        <section id="login" data-page hidden>
+            <div class="section-title"><div><h1>Аккаунт пилота</h1><p>Войдите под игроком, у которого есть доступ к партии.</p></div></div>
+            <section class="surface narrow">
+                <header class="surface-head"><h2>Подключение</h2></header>
+                <div class="panel-body">
+                    <form id="sign-in" class="form-layout">
+                        <label>Партия <input name="game" autocomplete="off" maxlength="150" required></label>
+                        <label>Логин <input name="login" autocomplete="username" maxlength="150" required></label>
+                        <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
+                        <div class="toolbar"><button class="primary" type="submit">Войти</button></div>
+                    </form>
+                    <div id="signed-in" class="form-layout" hidden>
+                        <p id="pilot-session"></p>
+                        <div class="toolbar"><a class="button primary" href="#battle">К карте</a><button id="sign-out" type="button">Выйти</button></div>
+                    </div>
+                    <output id="session-message" class="feedback" aria-live="polite"></output>
+                </div>
+            </section>
+        </section>
+        <section id="battle" data-page>
+            <div class="section-title">
+                <div><h1>Центр управления флотом</h1><p id="battle-caption">Тактическая карта и управление кораблями</p></div>
+                <div class="toolbar" id="battle-toolbar"></div>
+            </div>
+            <dl id="pilot-strip" class="pilot-strip" aria-label="Сводка боя" hidden>
+                <div><dt>Режим</dt><dd id="pilot-mode"></dd></div>
+                <div><dt>Свой флот</dt><dd id="pilot-allied"></dd></div>
+                <div><dt>Противник</dt><dd id="pilot-enemy"></dd></div>
+                <div><dt>Выбранный объект</dt><dd id="pilot-target"></dd></div>
+            </dl>
+            <div class="battle-layout">
+                <section class="surface arena" aria-labelledby="map-title">
+                    <header class="surface-head"><h2 id="map-title">Тактическая карта</h2><div id="map-tools" class="toolbar"></div></header>
+                    <div class="viewport" id="viewport">
+                        <canvas id="battle-map" aria-label="Тактическая карта боя" role="img" tabindex="0"></canvas>
+                        <div id="arena-message" class="arena-message">Нет активного боя</div>
+                    </div>
+                    <footer class="map-footer" id="map-footer">
+                        <span class="legend-item friendly">Свой флот</span><span class="legend-item hostile">Противник</span>
+                        <span class="legend-item neutral">Метеоры</span><span class="legend-item ordnance">Снаряды</span>
+                        <output id="map-scale" class="map-scale"></output>
+                    </footer>
+                    <div class="replay-transport" id="replay-transport" hidden>
+                        <button id="replay-play" type="button">Воспроизвести</button>
+                        <label class="replay-track">Кадр <input id="replay-seek" type="range" min="0" value="0" max="0"></label>
+                        <output id="replay-time"></output>
+                        <label>Скорость
+                            <select id="replay-speed">
+                                <option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+                            </select>
+                        </label>
+                    </div>
+                </section>
+                <aside class="side-layout" id="battle-panels" aria-label="Панели управления">
+                    <section class="surface">
+                        <header class="surface-head"><h2>Флот</h2><span id="fleet-count" class="subtle"></span></header>
+                        <div class="panel-body" id="fleet-list"><p class="subtle">Корабли появятся после начала боя.</p></div>
+                    </section>
+                    <section class="surface">
+                        <header class="surface-head"><h2>Ход боя</h2><span id="battle-delay" class="map-scale"></span></header>
+                        <div class="panel-body form-layout">
+                            <p id="battle-status" role="status" class="subtle">Нет соединения с партией.</p>
+                            <p id="battle-result" class="results" hidden></p>
+                            <a href="#lobby" class="button" id="battle-to-lobby">В лобби</a>
+                        </div>
+                    </section>
+                    <section class="surface" id="orders-panel">
+                        <header class="surface-head"><h2>Приказы</h2><span class="subtle" id="selected-unit"></span></header>
+                        <div class="panel-body form-layout">
+                            <p id="order-help" class="subtle">Выберите свой корабль на карте или в списке.</p>
+                            <div id="order-actions" class="command-grid">
+                                <button data-order="Movement" type="button" disabled>Шаг <kbd>W</kbd></button>
+                                <button data-order="Rotation" type="button" disabled>Поворот <kbd>R</kbd></button>
+                                <button data-order="StartMovement" type="button" disabled>Ход <kbd>E</kbd></button>
+                                <button data-order="StopMovement" type="button" disabled>Стоп <kbd>S</kbd></button>
+                                <button data-order="Shooting" class="attack" type="button" disabled>Выстрел <kbd>Пробел</kbd></button>
+                            </div>
+                            <div id="refuel-controls" class="form-layout" hidden>
+                                <label>Кого заправить <select id="refuel-target"></select></label>
+                                <button id="refuel" type="button" disabled>Заправить</button>
+                            </div>
+                            <ol class="order-log" id="order-log" aria-label="Журнал приказов"></ol>
+                        </div>
+                    </section>
+                    <section class="surface" id="training-panel" hidden>
+                        <header class="surface-head"><h2>Учебный полигон</h2><span id="training-count" class="subtle"></span></header>
+                        <div class="panel-body form-layout">
+                            <p class="subtle" id="training-feedback">Выберите Vega-02 и стреляйте по цели справа.</p>
+                            <button id="training-reset" type="button">Начать заново</button>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
