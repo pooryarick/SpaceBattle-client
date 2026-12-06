@@ -83,6 +83,13 @@ test('client serves browser assets and forwards only the required API routes', a
 
     const transfer = await fetch(client + '/games/my%20game/transfer', { method: 'POST' });
     assert.equal(transfer.status, 404);
+    const battleHeaders = { Authorization: 'Bearer pilot' };
+    const replay = await fetch(client + '/games/my%20game/replay?after=12', { headers: battleHeaders });
+    assert.equal(replay.status, 202);
+    assert.deepEqual(await replay.json(), { ok: true });
+    const aborted = await fetch(client + '/games/my%20game/abort', { method: 'POST', headers: battleHeaders });
+    assert.equal(aborted.status, 202);
+    await aborted.text();
     const crossOrigin = await fetch(client + '/messages', { method: 'POST', headers: { Origin: 'https://other.test' } });
     assert.equal(crossOrigin.status, 403);
     assert.deepEqual(calls, [
@@ -92,7 +99,9 @@ test('client serves browser assets and forwards only the required API routes', a
         { method: 'GET', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '' },
         { method: 'POST', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '{"opponent":"p2"}' },
         { method: 'GET', url: '/server/local/games/from-login', authorization: undefined, lab: undefined, body: '' },
-        { method: 'POST', url: '/server/local/games/from-login', authorization: undefined, lab: undefined, body: credentials }
+        { method: 'POST', url: '/server/local/games/from-login', authorization: undefined, lab: undefined, body: credentials },
+        { method: 'GET', url: '/server/games/my%20game/replay?after=12', authorization: 'Bearer pilot', lab: undefined, body: '' },
+        { method: 'POST', url: '/server/games/my%20game/abort', authorization: 'Bearer pilot', lab: undefined, body: '' }
     ]);
 });
 

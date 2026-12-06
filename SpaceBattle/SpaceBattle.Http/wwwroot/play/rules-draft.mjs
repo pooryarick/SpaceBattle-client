@@ -5,6 +5,7 @@ export const standardPackages = Object.freeze([
 ]);
 
 const ruleFields = ['actions', 'parameters', 'plugins', 'availableActions'];
+const playbackPackage = 'battle-replay-v1';
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 function requireNames(value, field) {
@@ -49,15 +50,22 @@ export function selectPackage(rules, name, selected) {
     return { ...rules, plugins: next };
 }
 
+export function withBattlePlayback(rules, catalog) {
+    const plugins = rules.plugins ?? [];
+    if (!catalog.includes(playbackPackage) || plugins.includes(playbackPackage)
+        || !plugins.includes('battle-v1') || !plugins.includes('battle-presentation-v1'))
+        return rules;
+    return selectPackage(rules, playbackPackage, true);
+}
+
 export function standardRules(rules, catalog) {
     const missing = standardPackages.filter(name => !catalog.includes(name));
     if (missing.length) throw new Error(`На сервере нет штатных пакетов: ${missing.join(', ')}.`);
     const packages = standardPackages.concat(rules.parameters?.['Battle.Meteors'] && catalog.includes('meteors-v1') ? ['meteors-v1'] : []);
-    if (catalog.includes('battle-replay-v1')) packages.push('battle-replay-v1');
     const plugins = [...new Set([...packages, ...(rules.plugins ?? [])])];
     if (plugins.length > 16) throw new Error('В одной партии можно выбрать не больше 16 плагинов.');
-    return {
+    return withBattlePlayback({
         ...rules, plugins,
         parameters: { ...rules.parameters, 'Programs.Automatic': true }
-    };
+    }, catalog);
 }

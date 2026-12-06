@@ -149,7 +149,7 @@ form.addEventListener('submit', event => {
     event.preventDefault();
     const opponent = form.elements.opponent.value.trim();
     update(async session => {
-        const rules = editor.active ? editor.read() : await editor.completeTemplate(rulesFromForm());
+        const rules = editor.active ? await editor.prepareProposal() : await editor.completeTemplate(rulesFromForm());
         if (getSession() !== session) return;
         if (lobbyStatus === 'missing') {
             if (!opponent || opponent === session.player) throw new Error('Укажите ID другого пилота.');

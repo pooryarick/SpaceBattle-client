@@ -1,4 +1,4 @@
-import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules } from './rules-draft.mjs';
+import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules, withBattlePlayback } from './rules-draft.mjs';
 import { meteorPackage } from './lobby-rules.mjs';
 import { createRuleOptions, setMeteors } from './rule-options.mjs';
 
@@ -150,6 +150,15 @@ export function createRulesEditor({ request, template, root = document }) {
     return {
         get active() { return mode.checked; },
         read() { return parseRulesDraft(draft.value); },
+        async prepareProposal() {
+            const session = context.session;
+            const rules = parseRulesDraft(draft.value);
+            if (!loaded) await loadCatalog();
+            if (context.session !== session) return rules;
+            const prepared = withBattlePlayback(rules, catalog);
+            if (prepared !== rules) change(() => prepared);
+            return prepared;
+        },
         async completeTemplate(rules) {
             if (!loaded) await loadCatalog();
             if (!catalog.includes('automatic-program-battle-v1')) return rules;

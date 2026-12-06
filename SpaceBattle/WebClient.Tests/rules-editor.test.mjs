@@ -33,6 +33,25 @@ function setup(request) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('pasting older battle rules adds the available playback package before proposing', async () => {
+    const old = {
+        plugins: ['battle-v1', 'battle-presentation-v1', 'custom-v1'],
+        parameters: { 'Shooting.Projectile': { speed: 1, damage: 1 } },
+        availableActions: null
+    };
+    const { editor, el } = setup(async () => ({ data: { plugins: [...old.plugins, 'battle-replay-v1'] } }));
+    editor.setContext({ session: { game: 'duel' } });
+    el('json-mode').checked = true;
+    el('json-mode').fire('change');
+    el('json').value = JSON.stringify(old);
+    el('json').fire('input');
+    const sent = await editor.prepareProposal();
+    assert.deepEqual(sent.plugins, [...old.plugins, 'battle-replay-v1']);
+    assert.deepEqual(sent.parameters, old.parameters);
+    assert.equal(Object.hasOwn(sent, 'availableActions'), false);
+    assert.deepEqual(JSON.parse(el('json').value), sent);
+});
+
 test('checking a catalog plugin changes the draft and keeps the configured parameters and action steps', async () => {
     const { editor, el } = setup(async path => {
         assert.equal(path, '/rule-library');
