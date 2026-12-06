@@ -171,9 +171,7 @@ byId('lobby-new-game').addEventListener('click', () => {
     update(async session => {
         const { data } = await callGame('/local/games', { method: 'POST', data: { opponent } });
         if (getSession() !== session) return;
-        const next = enterCreatedGame(data.gameId, data.accessToken);
-        form.elements.opponent.value = opponent;
-        return next;
+        return enterCreatedGame(data.gameId, data.accessToken, opponent);
     }, 'Партия создана. Отправьте приглашение второму пилоту и предложите флот.', { newGame: true });
 });
 
@@ -215,6 +213,7 @@ observeSession(session => {
     lobbyStatus = 'unknown';
     canCreateGame = false;
     form.reset();
+    form.elements.opponent.value = session?.invitedOpponent ?? '';
     feedback('');
     render();
     refresh();

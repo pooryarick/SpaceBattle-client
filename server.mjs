@@ -14,7 +14,7 @@ const types = {
 };
 const routes = {
     GET: [
-        /^\/local\/games$/,
+        /^\/local\/games(?:\/from-login)?$/,
         /^\/programs\/languages$/,
         /^\/players\/me\/program$/,
         /^\/rule-library$/,
@@ -23,7 +23,7 @@ const routes = {
         /^\/operations\/transfers$/
     ],
     POST: [
-        /^\/local\/games$/,
+        /^\/local\/games(?:\/from-login)?$/,
         /^\/auth\/player-token$/,
         /^\/games\/[^/]+\/rules\/(?:lobby|\d+\/(?:confirm|start))$/,
         /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i,

@@ -150,15 +150,19 @@
             </div>
         </section>
         <section id="login" data-page>
-            <div class="section-title"><div><h1>Вход в партию</h1><p>После входа загрузите программу пилота, затем согласуйте правила боя в лобби.</p></div></div>
+            <div class="section-title"><div><h1 id="sign-in-title">Вход в партию</h1><p>Загрузите программу пилота и согласуйте правила боя в лобби.</p></div></div>
             <section class="surface narrow">
                 <header class="surface-head"><h2>Подключение</h2></header>
                 <div class="panel-body">
                     <form id="sign-in" class="form-layout">
-                        <label>ID партии <input name="game" autocomplete="off" placeholder="Например, duel" maxlength="150" required></label>
+                        <label id="sign-in-game">ID партии <input name="game" autocomplete="off" placeholder="Например, duel" maxlength="150" required></label>
+                        <label id="sign-in-opponent" hidden>ID второго пилота <input name="opponent" autocomplete="off" placeholder="Например, p2" maxlength="150" required disabled></label>
                         <label>Логин <input name="login" autocomplete="username" maxlength="150" required></label>
                         <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
-                        <div class="toolbar"><button class="primary" type="submit">Войти</button></div>
+                        <div class="toolbar">
+                            <button id="sign-in-submit" class="primary" type="submit">Войти</button>
+                            <button id="sign-in-switch" type="button" hidden>Создать партию</button>
+                        </div>
                     </form>
                     <div id="signed-in" class="form-layout" hidden>
                         <p id="pilot-session"></p>
