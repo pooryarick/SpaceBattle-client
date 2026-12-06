@@ -123,6 +123,7 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 textarea.rules-json { min-height: 12rem; resize: vertical; }
 pre.rules-json { max-height: 24rem; margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rules-packages { min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--border); }
+.rule-option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; }
 .rules-package-list { display: grid; gap: 6px; max-height: 14rem; overflow: auto; overflow-wrap: anywhere; }
 
 @media (max-width: 800px) {

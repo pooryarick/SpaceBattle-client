@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRulesEditor } from '../SpaceBattle.Http/wwwroot/play/rules-editor.mjs';
 import { parseRulesDraft, standardPackages, standardRules } from '../SpaceBattle.Http/wwwroot/play/rules-draft.mjs';
+import { meteorDefaults, startingRules } from '../SpaceBattle.Http/wwwroot/play/lobby-rules.mjs';
 
 class Element extends EventTarget {
     value = '';
@@ -22,8 +23,11 @@ function setup(request) {
         },
         createElement: () => new Element()
     };
-    const editor = createRulesEditor({ root, request, template: () => ({ parameters: { 'Programs.Automatic': true } }) });
     const el = name => root.getElementById('lobby-' + name);
+    el('fleet-preset').value = 'duel';
+    const editor = createRulesEditor({
+        root, request, template: (preset = el('fleet-preset').value) => startingRules('p1', 'p2', preset)
+    });
     return { editor, el };
 }
 
@@ -45,7 +49,7 @@ test('checking a catalog plugin changes the draft and keeps the configured param
     assert.equal(meteor.checked, false);
     meteor.checked = true;
     meteor.fire('change');
-    assert.deepEqual(editor.read(), { actions: { Move: ['Step'] }, parameters: { rounds: 3 },
+    assert.deepEqual(editor.read(), { actions: { Move: ['Step'] }, parameters: { rounds: 3, 'Battle.Meteors': meteorDefaults },
         plugins: ['movement-v1', 'meteors-v1'] });
 });
 
@@ -58,10 +62,62 @@ test('an invalid draft pauses the plugin controls without overwriting the text',
     el('json').value = '{"plugins":';
     el('json').fire('input');
     assert.equal(el('packages').children[0].children[0].disabled, true);
+    assert.equal(el('fleet-preset').disabled, true);
+    assert.equal(el('projectile-override').disabled, true);
     el('json-format').fire();
     assert.equal(el('json').value, '{"plugins":');
     assert.match(el('json-feedback').textContent, /синтаксис JSON/);
     assert.throws(() => editor.read(), /синтаксис JSON/);
+});
+
+test('form settings update the draft and preserve manual values when editing other fields', async () => {
+    const { editor, el } = setup(async () => ({ data: { plugins: [...standardPackages, 'meteors-v1'] } }));
+    editor.setContext({ session: { game: 'duel' } });
+    el('json-mode').checked = true;
+    el('json-mode').fire('change');
+    await settle();
+    assert.deepEqual(editor.read().plugins, standardPackages);
+    const select = (name, index, value) => {
+        const element = el(name).children[index].children[0];
+        element.value = value;
+        element.fire('change');
+        return element;
+    };
+    const toggle = (name, checked) => {
+        el(name).checked = checked;
+        el(name).fire('change');
+    };
+
+    select('ship-options', 0, '3');
+    toggle('projectile-override', true);
+    const projectileSpeed = select('projectile-options', 0, '4');
+    toggle('limit-override', true);
+    select('limit-options', 0, '120');
+    toggle('meteors', true);
+    select('meteor-options', 1, '8');
+    const draft = editor.read();
+    assert.deepEqual(draft.parameters['Shooting.Projectile'], { speed: 4, damage: 1 });
+    assert.deepEqual(draft.parameters['Battle.Limits'], { battleSeconds: 120, projectileSeconds: 30 });
+    assert.deepEqual(draft.parameters['Battle.Meteors'], { ...meteorDefaults, intervalSeconds: 8 });
+    assert.equal(draft.parameters['Ship.Speed'], 3);
+    assert.equal(draft.plugins.includes('meteors-v1'), true);
+
+    draft.parameters['Shooting.Projectile'].speed = 17;
+    draft.parameters.Extension = { mode: 'custom' };
+    el('json').value = JSON.stringify(draft);
+    el('json').fire('input');
+    assert.equal(projectileSpeed.value, 'custom');
+    select('projectile-options', 1, '3');
+    el('fleet-preset').value = 'escort';
+    el('fleet-preset').fire('change');
+    assert.deepEqual(editor.read().parameters['Shooting.Projectile'], { speed: 17, damage: 3 });
+    assert.deepEqual(editor.read().parameters['Fleet.Starting'].fleets.p2, ['fighter', 'fighter', 'tanker']);
+    assert.deepEqual(editor.read().parameters.Extension, { mode: 'custom' });
+    toggle('meteors', false);
+    toggle('limit-override', false);
+    assert.equal(Object.hasOwn(editor.read().parameters, 'Battle.Meteors'), false);
+    assert.equal(Object.hasOwn(editor.read().parameters, 'Battle.Limits'), false);
+    assert.equal(editor.read().plugins.includes('meteors-v1'), false);
 });
 
 test('the current revision can be copied and a delayed catalog does not leak to a different game', async () => {

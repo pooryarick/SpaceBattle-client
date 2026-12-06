@@ -27,9 +27,9 @@ let pending;
 let timer;
 const editor = createRulesEditor({ request: callGame, template: rulesFromForm });
 
-function rulesFromForm() {
+function rulesFromForm(preset = form.elements.preset.value, meteors = form.elements.meteors.checked) {
     return startingRules(getSession()?.player, form.elements.opponent.value.trim(),
-        form.elements.preset.value, form.elements.meteors.checked);
+        preset, meteors);
 }
 
 function feedback(text, error = false) {

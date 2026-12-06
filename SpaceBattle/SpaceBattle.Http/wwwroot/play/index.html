@@ -101,20 +101,32 @@
                             <label id="lobby-opponent">ID второго пилота <input name="opponent" maxlength="150" required></label>
                             <div id="lobby-rules-fields" class="form-layout">
                                 <label>Состав флота
-                                    <select name="preset">
+                                    <select id="lobby-fleet-preset" name="preset">
                                         <option value="duel">Дуэль · по одному истребителю</option>
                                         <option value="escort">Эскорт · два истребителя и заправщик</option>
                                         <option value="squadron">Эскадрилья · три истребителя</option>
+                                        <option value="custom" disabled>Состав задан в JSON</option>
                                     </select>
                                 </label>
-                                <label class="checkbox"><input type="checkbox" name="meteors"> Метеориты</label>
+                                <label class="checkbox"><input type="checkbox" id="lobby-meteors" name="meteors"> Метеориты</label>
                                 <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Редактировать JSON</label>
                                 <div id="lobby-rules-editor" class="form-layout" hidden>
+                                    <fieldset class="rules-packages">
+                                        <legend>Параметры боя</legend>
+                                        <div class="form-layout">
+                                            <div id="lobby-ship-options" class="rule-option-grid"></div>
+                                            <label class="checkbox"><input type="checkbox" id="lobby-projectile-override"> Настроить снаряды</label>
+                                            <div id="lobby-projectile-options" class="rule-option-grid"></div>
+                                            <label class="checkbox"><input type="checkbox" id="lobby-limit-override"> Настроить лимиты боя</label>
+                                            <div id="lobby-limit-options" class="rule-option-grid"></div>
+                                            <div id="lobby-meteor-options" class="rule-option-grid" hidden></div>
+                                        </div>
+                                    </fieldset>
                                     <label for="lobby-json">JSON правил</label>
                                     <textarea id="lobby-json" class="rules-json" rows="12" spellcheck="false"
                                               aria-describedby="lobby-json-feedback"></textarea>
                                     <div class="toolbar">
-                                        <button type="button" id="lobby-json-template">Из формы флота</button>
+                                        <button type="button" id="lobby-json-template">Из простого режима</button>
                                         <button type="button" id="lobby-json-current" disabled>Из текущей версии</button>
                                         <button type="button" id="lobby-json-format">Форматировать</button>
                                     </div>

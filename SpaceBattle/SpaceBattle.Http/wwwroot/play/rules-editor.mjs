@@ -1,4 +1,6 @@
-import { parseRulesDraft, proposalDraft, selectPackage, standardRules } from './rules-draft.mjs';
+import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules } from './rules-draft.mjs';
+import { meteorPackage } from './lobby-rules.mjs';
+import { createRuleOptions, setMeteors } from './rule-options.mjs';
 
 const print = rules => JSON.stringify(rules, null, 2);
 
@@ -19,7 +21,9 @@ export function createRulesEditor({ request, template, root = document }) {
     let catalog = [];
     let loading;
     let loaded = false;
+    let templateDraft;
     let selection = new Map();
+    const options = createRuleOptions({ root, template, change: updateDraft });
 
     function render() {
         const { session, current, busy } = context;
@@ -31,12 +35,13 @@ export function createRulesEditor({ request, template, root = document }) {
         fromCurrent.disabled = !enabled || !current;
         format.disabled = !enabled;
         refresh.disabled = !enabled || Boolean(loading);
-        let picked = [];
-        let valid = false;
+        let rules;
         try {
-            picked = parseRulesDraft(draft.value).plugins ?? [];
-            valid = true;
+            rules = parseRulesDraft(draft.value);
         } catch { /* Leave the draft editable and pause the controls that modify it. */ }
+        const valid = Boolean(rules);
+        const picked = rules?.plugins ?? [];
+        options.render({ editing: mode.checked, enabled, rules, meteorAvailable: !loaded || catalog.includes(meteorPackage) });
         standard.disabled = !enabled || !catalog.length || !valid;
         const names = [...new Set([...catalog, ...picked])];
         if (names.length !== selection.size || names.some(name => !selection.has(name))) {
@@ -49,8 +54,9 @@ export function createRulesEditor({ request, template, root = document }) {
                 const text = root.createElement('span');
                 label.append(input, text);
                 selection.set(name, { input, text });
-                input.addEventListener('change', () => change(() =>
-                    selectPackage(parseRulesDraft(draft.value), name, input.checked)));
+                input.addEventListener('change', () => updateDraft(rules => name === meteorPackage
+                    ? setMeteors(rules, input.checked)
+                    : selectPackage(rules, name, input.checked)));
                 return label;
             }));
         }
@@ -62,7 +68,12 @@ export function createRulesEditor({ request, template, root = document }) {
         }
     }
 
+    function updateDraft(update) {
+        change(() => update(parseRulesDraft(draft.value)));
+    }
+
     function change(next) {
+        templateDraft = undefined;
         try {
             draft.value = print(next());
             feedback.textContent = '';
@@ -72,6 +83,10 @@ export function createRulesEditor({ request, template, root = document }) {
             feedback.dataset.error = 'true';
         }
         render();
+    }
+
+    function withStandardPackages(rules) {
+        return standardPackages.every(name => catalog.includes(name)) ? standardRules(rules, catalog) : rules;
     }
 
     function loadCatalog() {
@@ -93,6 +108,10 @@ export function createRulesEditor({ request, template, root = document }) {
                 throw new Error('Сервер вернул неверный список плагинов.');
             catalog = [...new Set(data.plugins)];
             loaded = true;
+            if (draft.value === templateDraft) {
+                draft.value = print(withStandardPackages(parseRulesDraft(draft.value)));
+                templateDraft = undefined;
+            }
             catalogStatus.textContent = catalog.length ? '' : 'Сервер пока не опубликовал игровые пакеты.';
         } catch (error) {
             if (loading !== requestHandle) return;
@@ -109,18 +128,20 @@ export function createRulesEditor({ request, template, root = document }) {
         if (mode.checked && !draft.value) {
             if (context.current) change(() => proposalDraft(context.current.rules));
             else {
-                try { draft.value = print(template()); }
-                catch { draft.value = print({ parameters: { 'Programs.Automatic': true } }); }
+                try { draft.value = print(withStandardPackages(template())); }
+                catch { draft.value = print(withStandardPackages({ parameters: { 'Programs.Automatic': true } })); }
+                if (!loaded) templateDraft = draft.value;
             }
         }
         render();
         if (mode.checked && !loaded) loadCatalog();
     });
     draft.addEventListener('input', () => {
+        templateDraft = undefined;
         feedback.textContent = '';
         render();
     });
-    fromTemplate.addEventListener('click', () => change(template));
+    fromTemplate.addEventListener('click', () => change(() => withStandardPackages(options.template())));
     fromCurrent.addEventListener('click', () => change(() => proposalDraft(context.current.rules)));
     format.addEventListener('click', () => change(() => parseRulesDraft(draft.value)));
     refresh.addEventListener('click', loadCatalog);
@@ -141,9 +162,11 @@ export function createRulesEditor({ request, template, root = document }) {
                 loading?.controller.abort();
                 loading = null;
                 loaded = false;
+                templateDraft = undefined;
                 catalog = [];
                 draft.value = '';
                 mode.checked = false;
+                options.reset();
                 feedback.textContent = '';
                 catalogStatus.textContent = '';
             }

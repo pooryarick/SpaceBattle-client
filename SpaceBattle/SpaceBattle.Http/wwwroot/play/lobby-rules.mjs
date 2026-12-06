@@ -3,6 +3,8 @@ export const fleetPresets = Object.freeze({
     escort: Object.freeze(['fighter', 'fighter', 'tanker']),
     squadron: Object.freeze(['fighter', 'fighter', 'fighter'])
 });
+export const meteorDefaults = Object.freeze({ intervalSeconds: 4, speed: 5, maxActive: 6 });
+export const meteorPackage = 'meteors-v1';
 
 export function startingRules(player, rival, preset, meteors = false) {
     if (!player || !rival || player === rival) throw new Error('Укажите ID другого пилота.');
@@ -10,10 +12,9 @@ export function startingRules(player, rival, preset, meteors = false) {
     if (!fleet) throw new Error('Выберите доступный режим.');
     const parameters = {
         'Programs.Automatic': true,
-        'Fleet.Starting': { fleets: { [player]: [...fleet], [rival]: [...fleet] } },
-        'objects.Projectile': { speed: 1 }
+        'Fleet.Starting': { fleets: { [player]: [...fleet], [rival]: [...fleet] } }
     };
-    if (meteors) parameters['Battle.Meteors'] = { intervalSeconds: 4, speed: 5, maxActive: 6 };
+    if (meteors) parameters['Battle.Meteors'] = { ...meteorDefaults };
     return { parameters };
 }
 
@@ -22,5 +23,6 @@ export function proposalFleets(proposal) {
 }
 
 export function proposalMeteors(proposal) {
-    return proposal?.rules?.parameters?.['Battle.Meteors'] != null;
+    const rules = proposal?.rules;
+    return rules?.plugins?.includes(meteorPackage) ?? (rules?.parameters?.['Battle.Meteors'] != null);
 }
