@@ -4,9 +4,13 @@ import { announce, byId, resetNavigation, showPage } from './shell.mjs';
 const request = createApi();
 const form = byId('sign-in');
 const message = byId('session-message');
+const submit = byId('sign-in-submit');
+const switchMode = byId('sign-in-switch');
+const createGamePath = '/local/games/from-login';
 const observers = new Set();
 let active = null;
 let expires;
+let creating = false;
 
 export const getSession = () => active;
 
@@ -43,6 +47,16 @@ function endSession(reason, options) {
     showPage('login', options);
 }
 
+function showCreateMode(enabled) {
+    creating = enabled;
+    byId('sign-in-game').hidden = form.elements.game.disabled = enabled;
+    byId('sign-in-opponent').hidden = form.elements.opponent.disabled = !enabled;
+    byId('sign-in-title').textContent = enabled ? 'Создание партии' : 'Вход в партию';
+    submit.textContent = enabled ? 'Создать партию' : 'Войти';
+    switchMode.textContent = enabled ? 'Войти по ID партии' : 'Создать партию';
+    message.textContent = '';
+}
+
 export function chooseGame() {
     const hint = 'Введите ID новой партии, доступной вашему игроку.';
     const address = new URL(location.href);
@@ -51,6 +65,7 @@ export function chooseGame() {
         history.replaceState(null, '', address);
     }
     endSession(hint, { replace: true });
+    showCreateMode(false);
     form.elements.game.value = '';
     message.textContent = hint;
     message.dataset.error = 'false';
@@ -63,9 +78,10 @@ function gameSession(game, accessToken) {
     return { ...claims, token: accessToken };
 }
 
-export function enterCreatedGame(game, accessToken) {
+export function enterCreatedGame(game, accessToken, invitedOpponent) {
     const next = gameSession(game, accessToken);
-    if (next.player !== active?.player) throw new Error('Сервер выдал токен другому пилоту.');
+    if (active && next.player !== active.player) throw new Error('Сервер выдал токен другому пилоту.');
+    next.invitedOpponent = invitedOpponent;
     const address = new URL(location.href);
     address.searchParams.set('game', game);
     history.replaceState(null, '', address);
@@ -88,28 +104,42 @@ export async function callGame(path, options = {}) {
 
 form.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = form.querySelector('button[type=submit]');
+    if (submit.disabled || active) return;
     const fields = new FormData(form);
-    const game = String(fields.get('game')).trim();
-    const login = String(fields.get('login')).trim();
-    button.disabled = true;
-    message.textContent = 'Подключение…';
+    const login = fields.get('login').trim();
+    const password = fields.get('password');
+    submit.disabled = switchMode.disabled = true;
+    message.textContent = creating ? 'Создаю партию…' : 'Подключение…';
     message.dataset.error = 'false';
     try {
-        const { data } = await request('/auth/player-token', {
-            method: 'POST', data: { game, login, password: fields.get('password') }
-        });
-        setSession(gameSession(game, data?.accessToken));
-        message.textContent = '';
-        announce('');
-        showPage('bots');
+        if (creating) {
+            const opponent = fields.get('opponent').trim();
+            const { data } = await request(createGamePath, { method: 'POST', data: { login, password, opponent } });
+            enterCreatedGame(data?.gameId, data?.accessToken, opponent);
+            showCreateMode(false);
+            announce('Партия создана. Отправьте сопернику ссылку из лобби и загрузите программу.');
+            showPage('lobby');
+        } else {
+            const game = fields.get('game').trim();
+            const { data } = await request('/auth/player-token', { method: 'POST', data: { game, login, password } });
+            setSession(gameSession(game, data?.accessToken));
+            message.textContent = '';
+            announce('');
+            showPage('bots');
+        }
     } catch (error) {
         message.textContent = error.message;
         message.dataset.error = 'true';
     } finally {
         form.elements.password.value = '';
-        button.disabled = false;
+        submit.disabled = switchMode.disabled = false;
     }
 });
+
+switchMode.addEventListener('click', () => {
+    showCreateMode(!creating);
+    form.elements[creating ? 'opponent' : 'game'].focus();
+});
+request(createGamePath).then(({ status }) => { switchMode.hidden = status !== 204; }, () => {});
 
 byId('sign-out').addEventListener('click', () => endSession('Вы вышли из аккаунта.'));

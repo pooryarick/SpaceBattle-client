@@ -65,6 +65,22 @@ test('client serves browser assets and forwards only the required API routes', a
     assert.equal(game.status, 202);
     await game.text();
 
+    const creationCapability = await fetch(client + '/local/games/from-login');
+    assert.equal(creationCapability.status, 202);
+    await creationCapability.text();
+    const credentials = JSON.stringify({ login: 'alice', password: 'test-password', opponent: 'p2' });
+    const creation = await fetch(client + '/local/games/from-login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: credentials
+    });
+    assert.equal(creation.status, 202);
+    assert.equal(creation.headers.get('cache-control'), 'no-store');
+    await creation.text();
+    const crossOriginCreation = await fetch(client + '/local/games/from-login', {
+        method: 'POST', headers: { Origin: 'https://other.test', 'Content-Type': 'application/json' }, body: credentials
+    });
+    assert.equal(crossOriginCreation.status, 403);
+    await crossOriginCreation.text();
+
     const transfer = await fetch(client + '/games/my%20game/transfer', { method: 'POST' });
     assert.equal(transfer.status, 404);
     const crossOrigin = await fetch(client + '/messages', { method: 'POST', headers: { Origin: 'https://other.test' } });
@@ -74,7 +90,9 @@ test('client serves browser assets and forwards only the required API routes', a
         { method: 'PUT', url: '/server/games/my%20game/rules?revision=2', authorization: 'Bearer token', lab: undefined, body },
         { method: 'POST', url: '/server/dashboard/lab/runs', authorization: undefined, lab: '1', body: '{}' },
         { method: 'GET', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '' },
-        { method: 'POST', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '{"opponent":"p2"}' }
+        { method: 'POST', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '{"opponent":"p2"}' },
+        { method: 'GET', url: '/server/local/games/from-login', authorization: undefined, lab: undefined, body: '' },
+        { method: 'POST', url: '/server/local/games/from-login', authorization: undefined, lab: undefined, body: credentials }
     ]);
 });
 
