@@ -2,6 +2,7 @@ import { gamePath } from './api.mjs';
 import { startingRules, proposalFleets, proposalMeteors } from './lobby-rules.mjs';
 import { readLobby } from './lobby-status.mjs';
 import { lobbyStep } from './lobby-step.mjs';
+import { createRulesEditor } from './rules-editor.mjs';
 import { callGame, chooseGame, enterCreatedGame, getSession, observeSession } from './session.mjs';
 import { byId, showPage, unlockBattle } from './shell.mjs';
 
@@ -24,6 +25,12 @@ let busy = false;
 let canCreateGame = false;
 let pending;
 let timer;
+const editor = createRulesEditor({ request: callGame, template: rulesFromForm });
+
+function rulesFromForm() {
+    return startingRules(getSession()?.player, form.elements.opponent.value.trim(),
+        form.elements.preset.value, form.elements.meteors.checked);
+}
 
 function feedback(text, error = false) {
     output.textContent = text;
@@ -45,7 +52,7 @@ function render() {
     const newGame = byId('lobby-new-game');
     newGame.hidden = !canCreateGame;
     newGame.disabled = busy;
-    byId('setup-title').textContent = started ? 'Другая партия' : 'Настройка флота';
+    byId('setup-title').textContent = started ? 'Другая партия' : 'Настройка правил';
     byId('lobby-opponent').hidden = started && !canCreateGame;
     byId('lobby-rules-fields').hidden = started;
     const propose = byId('lobby-propose');
@@ -56,7 +63,14 @@ function render() {
     const confirmed = current?.confirmedBy ?? [];
     const fleets = proposalFleets(current);
     const players = fleets.length ? fleets : confirmed.map(player => [player, []]);
+    editor.setContext({ session, current, busy: busy || started });
     byId('lobby-agreement').hidden = !current && !started;
+    const proposal = byId('proposal-rules');
+    proposal.hidden = !current;
+    if (!current) proposal.open = false;
+    const preview = byId('proposal-json');
+    const json = current ? JSON.stringify(current.rules, null, 2) : '';
+    if (preview.textContent !== json) preview.textContent = json;
     byId('revision').textContent = current ? `Версия ${current.revision}` : '';
     byId('proposal-detail').textContent = current && !started ? `Подтверждений ${confirmed.length} из ${fleets.length || 2}` : '';
     byId('proposal-meteors').hidden = !current;
@@ -133,11 +147,11 @@ async function update(operation, success = '', { newGame = false } = {}) {
 form.addEventListener('submit', event => {
     event.preventDefault();
     const opponent = form.elements.opponent.value.trim();
-    const preset = form.elements.preset.value;
-    const meteors = form.elements.meteors.checked;
     update(async session => {
-        const rules = startingRules(session.player, opponent, preset, meteors);
+        const rules = editor.active ? editor.read() : await editor.completeTemplate(rulesFromForm());
+        if (getSession() !== session) return;
         if (lobbyStatus === 'missing') {
+            if (!opponent || opponent === session.player) throw new Error('Укажите ID другого пилота.');
             await callGame(path(session) + '/lobby', { method: 'POST', data: [session.player, opponent] });
             if (getSession() !== session) return;
             lobbyStatus = 'room';

@@ -35,7 +35,8 @@ export function createApi(base = new URL('../', import.meta.url), send = globalT
             catch { if (response.ok) throw new ApiError(response.status, 'Сервер вернул повреждённый JSON.'); }
         }
         if (!response.ok) {
-            const message = parsed?.error ?? parsed?.reason ?? (typeof parsed === 'string' ? parsed : null);
+            const plain = /^text\/plain\b/i.test(response.headers.get('content-type') ?? '') ? content.trim() : null;
+            const message = parsed?.error ?? parsed?.reason ?? (typeof parsed === 'string' ? parsed : plain);
             const detail = typeof message === 'string' && response.status < 500 ? message.slice(0, 300) : null;
             const wait = Number(response.headers.get('retry-after'));
             throw new ApiError(response.status, detail || statusText[response.status] || `Ошибка HTTP ${response.status}.`, wait > 0 ? wait : null);

@@ -83,6 +83,10 @@
                         <p id="proposal-detail" class="subtle"></p>
                         <p id="proposal-meteors" class="subtle" hidden></p>
                         <ul class="lobby-participants" id="participants"></ul>
+                        <details id="proposal-rules" hidden>
+                            <summary>JSON предложенной версии</summary>
+                            <pre id="proposal-json" class="rules-json" tabindex="0"></pre>
+                        </details>
                         <div class="toolbar">
                             <button id="lobby-confirm" class="primary" type="button" hidden>Подтвердить правила</button>
                             <button id="lobby-start" class="primary" type="button" hidden>Начать бой</button>
@@ -93,7 +97,7 @@
                 <section class="surface" id="lobby-setup" aria-labelledby="setup-title">
                     <header class="surface-head"><h2 id="setup-title">Состав флота</h2></header>
                     <div class="panel-body">
-                        <form id="lobby-form" class="form-layout">
+                        <form id="lobby-form" class="form-layout" novalidate>
                             <label id="lobby-opponent">ID второго пилота <input name="opponent" maxlength="150" required></label>
                             <div id="lobby-rules-fields" class="form-layout">
                                 <label>Состав флота
@@ -104,6 +108,27 @@
                                     </select>
                                 </label>
                                 <label class="checkbox"><input type="checkbox" name="meteors"> Метеориты</label>
+                                <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Редактировать JSON</label>
+                                <div id="lobby-rules-editor" class="form-layout" hidden>
+                                    <label for="lobby-json">JSON правил</label>
+                                    <textarea id="lobby-json" class="rules-json" rows="12" spellcheck="false"
+                                              aria-describedby="lobby-json-feedback"></textarea>
+                                    <div class="toolbar">
+                                        <button type="button" id="lobby-json-template">Из формы флота</button>
+                                        <button type="button" id="lobby-json-current" disabled>Из текущей версии</button>
+                                        <button type="button" id="lobby-json-format">Форматировать</button>
+                                    </div>
+                                    <output id="lobby-json-feedback" class="feedback" aria-live="polite"></output>
+                                    <fieldset class="rules-packages">
+                                        <legend>Плагины</legend>
+                                        <div class="toolbar">
+                                            <button type="button" id="lobby-catalog-refresh">Обновить список</button>
+                                            <button type="button" id="lobby-standard-packages" disabled>Добавить штатные пакеты</button>
+                                        </div>
+                                        <p id="lobby-catalog-status" class="subtle" role="status"></p>
+                                        <div id="lobby-packages" class="rules-package-list"></div>
+                                    </fieldset>
+                                </div>
                             </div>
                             <div class="toolbar">
                                 <button class="primary" type="submit" id="lobby-propose" disabled>Предложить правила</button>

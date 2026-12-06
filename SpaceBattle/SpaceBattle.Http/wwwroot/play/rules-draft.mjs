@@ -1,0 +1,61 @@
+export const standardPackages = Object.freeze([
+    'battle-v1', 'battle-presentation-v1', 'movement-v1', 'single-step-v1',
+    'rotation-v1', 'shooting-v1', 'refuel-v1', 'damage-v1', 'collisions-v1',
+    'battle-limits-v1', 'starting-fleet-v1', 'automatic-program-battle-v1'
+]);
+
+const ruleFields = ['actions', 'parameters', 'plugins', 'availableActions'];
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function requireNames(value, field) {
+    if (!Array.isArray(value) || value.some(name => typeof name !== 'string' || !name.trim()))
+        throw new Error(`«${field}» должен быть массивом непустых строк.`);
+}
+
+export function parseRulesDraft(text) {
+    let rules;
+    try { rules = JSON.parse(text); }
+    catch { throw new Error('Проверьте синтаксис JSON.'); }
+    if (!isObject(rules)) throw new Error('Правила должны быть объектом JSON.');
+    const unknown = Object.keys(rules).find(key => !ruleFields.includes(key));
+    if (unknown) throw new Error(`Неизвестное поле правил «${unknown}».`);
+
+    for (const field of ['actions', 'parameters'])
+        if (Object.hasOwn(rules, field) && !isObject(rules[field]))
+            throw new Error(`«${field}» должен быть объектом JSON.`);
+    for (const [action, steps] of Object.entries(rules.actions ?? {})) {
+        requireNames(steps, action);
+        if (!action.trim() || !steps.length) throw new Error('Для каждого действия нужны имя и хотя бы один шаг.');
+    }
+    for (const field of ['plugins', 'availableActions']) {
+        if (!Object.hasOwn(rules, field)) continue;
+        requireNames(rules[field], field);
+        if (new Set(rules[field]).size !== rules[field].length) throw new Error(`Уберите повторения из «${field}».`);
+    }
+    const plugins = rules.plugins ?? [];
+    if (plugins.length > 16) throw new Error('В одной партии можно выбрать не больше 16 плагинов.');
+    return rules;
+}
+
+export function proposalDraft(rules) {
+    return Object.fromEntries(ruleFields.filter(key => rules?.[key] != null).map(key => [key, rules[key]]));
+}
+
+export function selectPackage(rules, name, selected) {
+    const plugins = rules.plugins ?? [];
+    const next = selected ? [...new Set([...plugins, name])] : plugins.filter(plugin => plugin !== name);
+    if (next.length > 16) throw new Error('В одной партии можно выбрать не больше 16 плагинов.');
+    return { ...rules, plugins: next };
+}
+
+export function standardRules(rules, catalog) {
+    const missing = standardPackages.filter(name => !catalog.includes(name));
+    if (missing.length) throw new Error(`На сервере нет штатных пакетов: ${missing.join(', ')}.`);
+    const packages = standardPackages.concat(rules.parameters?.['Battle.Meteors'] && catalog.includes('meteors-v1') ? ['meteors-v1'] : []);
+    const plugins = [...new Set([...packages, ...(rules.plugins ?? [])])];
+    if (plugins.length > 16) throw new Error('В одной партии можно выбрать не больше 16 плагинов.');
+    return {
+        ...rules, plugins,
+        parameters: { ...rules.parameters, 'Programs.Automatic': true }
+    };
+}
