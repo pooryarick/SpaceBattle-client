@@ -1,6 +1,6 @@
 import { gamePath } from './api.mjs';
 import { getBattle, observeBattle, publishBattle } from './battle-state.mjs';
-import { observationDelay, battleOutcome } from './observation.mjs';
+import { observationDelay, battleOutcome, battlePlaybackError } from './observation.mjs';
 import { normalizeFrame } from './radar-model.mjs';
 import { callGame, getSession, observeSession } from './session.mjs';
 import { byId, unlockBattle } from './shell.mjs';
@@ -135,8 +135,8 @@ abort.addEventListener('click', async () => {
         await callGame(gamePath(session.game) + '/abort', { method: 'POST' });
         if (session === getSession() && getBattle().mode === 'live') enter();
     } catch (error) {
-        if (session === getSession()) byId('announcements').textContent = error.status === 404
-            ? 'Сервер не предоставил команду прерывания боя.' : error.message;
+        if (session === getSession()) byId('announcements').textContent = battlePlaybackError(error,
+            'Прерывание недоступно для этой партии. Она могла завершиться или начаться без пакета battle-replay-v1.');
     } finally {
         if (aborting === session) aborting = null;
         abort.disabled = Boolean(aborting);
@@ -151,7 +151,11 @@ observeBattle(view => {
     outcome.hidden = !result;
     if (view.mode !== 'live') {
         stop();
-        if (view.mode === 'replay') { writeStatus('Просмотр записи боя.'); return; }
+        if (view.mode === 'replay') {
+            writeStatus(view.frameSource === 'server' ? 'Пошаговая запись сервера.'
+                : 'Снимки браузера. Быстрые выстрелы могли не попасть в запись.');
+            return;
+        }
         writeStatus('Нет соединения с партией.');
     }
 });

@@ -1,6 +1,7 @@
 import { getBattle, observeBattle, publishBattle } from './battle-state.mjs';
 import { gamePath } from './api.mjs';
 import { importReplay, replayDelay, replayLimit, replayTime, ReplayCapture, serverReplay } from './replay-model.mjs';
+import { battlePlaybackError } from './observation.mjs';
 import { callGame, getSession, observeSession } from './session.mjs';
 import { byId, showPage } from './shell.mjs';
 
@@ -22,7 +23,7 @@ function updateReplayInfo() {
     const count = replay?.frames.length ?? 0;
     byId('replay-open').disabled = byId('replay-export').disabled = !count;
     byId('replay-summary').textContent = count
-        ? `${replay.game} · ${count} кадр. · ${replayTime(replay.frames.at(-1).at)}`
+        ? `${replay.game} · ${replay.frames[0].step ? 'Шаги сервера' : 'Снимки браузера'} · ${count} кадр. · ${replayTime(replay.frames.at(-1).at)}`
         : 'Записи ещё нет. Начните её на карте во время боя.';
 }
 
@@ -68,8 +69,9 @@ function showFrame(position, blend = 0) {
     next.disabled = index === replay.frames.length - 1;
     byId('replay-time').textContent = step
         ? `Шаг ${step} / ${replay.frames.at(-1).step}`
-        : `${replayTime(at)} / ${replayTime(replay.frames.at(-1).at)}`;
-    publishBattle({ mode: 'replay', game: replay.game, player: replay.player, frame, blend });
+        : `Кадр ${index + 1} / ${replay.frames.length} · ${replayTime(at)}`;
+    publishBattle({ mode: 'replay', game: replay.game, player: replay.player, frame, blend,
+        frameSource: step ? 'server' : 'browser' });
 }
 
 function pause() {
@@ -112,8 +114,9 @@ load.addEventListener('click', async () => {
         note.textContent = data.truncated ? 'Доступны последние шаги партии.' : '';
         open();
     } catch (error) {
-        if (session === getSession()) note.textContent = error.status === 404
-            ? 'Серверная запись недоступна. Новый бой должен включать пакет battle-replay-v1.' : error.message;
+        if (session !== getSession()) return;
+        note.textContent = battlePlaybackError(error, 'Серверная запись для этой партии недоступна.');
+        if (error.status === 404 && replay?.game === session.game) open();
     } finally {
         if (session === getSession()) load.disabled = false;
     }
