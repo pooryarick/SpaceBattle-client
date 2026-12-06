@@ -259,7 +259,7 @@ observeBattle(next => {
     sampleAt = performance.now();
     if (!usePrevious || !next.frame) effects.reset();
     else if (next.mode === 'live')
-        effects.observe(frame?.items ?? [], next.frame.items, sampleAt);
+        effects.observe(frame?.items ?? [], next.frame.items, sampleAt, next.recordedShots);
     frame = next.frame;
     view = next;
     poster.hidden = Boolean(frame?.items.length);

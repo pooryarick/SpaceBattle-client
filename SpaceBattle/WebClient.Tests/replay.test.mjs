@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importReplay, replayTime, ReplayCapture } from '../SpaceBattle.Http/wwwroot/play/replay-model.mjs';
+import { importReplay, replayDelay, replayTime, ReplayCapture, serverReplay } from '../SpaceBattle.Http/wwwroot/play/replay-model.mjs';
 
 test('capture samples frames and retains the game-over frame', () => {
     const record = new ReplayCapture('match', 'p1', 40);
@@ -25,4 +25,14 @@ test('subsecond battles have distinguishable replay timestamps', () => {
     assert.equal(replayTime(0), '0:00,0');
     assert.equal(replayTime(470), '0:00,4');
     assert.equal(replayTime(1240), '0:01,2');
+});
+
+test('server frames retain their step numbers and play independently of server wall-clock gaps', () => {
+    const frame = { items: [] };
+    const { frames: [first, next] } = serverReplay('duel', 'p1', [
+        { step: 7, at: 15, frame }, { step: 8, at: 15_000, frame }
+    ]);
+    assert.equal(first.step, 7);
+    assert.equal(next.step, 8);
+    assert.equal(replayDelay(first, next, 2), 60);
 });

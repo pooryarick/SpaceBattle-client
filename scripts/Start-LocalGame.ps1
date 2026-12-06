@@ -5,6 +5,7 @@ param(
     [switch]$Https,
     [ValidateNotNullOrEmpty()]
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,79}$')][string[]]$Game = @('duel', 'duel-2', 'duel-3'),
+    [TimeSpan]$TurnInterval = '00:00:00.250',
     [switch]$Dashboard,
     [switch]$NoBuild
 )
@@ -13,6 +14,10 @@ $ErrorActionPreference = 'Stop'
 if (-not [System.Net.IPAddress]::IsLoopback($ListenAddress) -and -not $Https) {
     throw 'Для приёма соединений с другого устройства запустите HTTPS и настройте сертификат сервера.'
 }
+if (!$PSBoundParameters.ContainsKey('TurnInterval') -and $env:PlayerPrograms__Automatic__TurnInterval) {
+    $TurnInterval = [TimeSpan]::Parse($env:PlayerPrograms__Automatic__TurnInterval)
+}
+if ($TurnInterval -le [TimeSpan]::Zero) { throw 'Пауза между раундами должна быть больше нуля.' }
 $server = (Resolve-Path -LiteralPath $ServerRoot).Path
 $serverProject = Join-Path $server 'SpaceBattle/SpaceBattle.Http'
 if (!(Test-Path -LiteralPath (Join-Path $serverProject 'SpaceBattle.Http.csproj') -PathType Leaf)) {
@@ -55,6 +60,7 @@ $settings = @{
     Dashboard__Enabled = $Dashboard.IsPresent.ToString().ToLowerInvariant()
     LocalGames__Enabled = 'true'
     PlayerPrograms__Automatic__Only = 'true'
+    PlayerPrograms__Automatic__TurnInterval = $TurnInterval.ToString('c')
     LocalGames__Players__0 = 'p1'
     LocalGames__Players__1 = 'p2'
     Server__GamePlugins__SharedAssemblies__BattleContracts = Get-BattlePluginPath 'BattleContracts'

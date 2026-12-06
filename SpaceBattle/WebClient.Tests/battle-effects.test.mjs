@@ -15,3 +15,10 @@ test('a disappearing projectile leaves a brief trace and a newly destroyed ship 
     effects.reset();
     assert.deepEqual(effects.active(104), []);
 });
+
+test('a projectile recorded only between live samples leaves one trace', () => {
+    const effects = new BattleEffects();
+    const shot = { id: 'shot', kind: 'Projectile', position: [1, 0] };
+    effects.observe([], [], 100, [shot, { ...shot, position: [2, 0] }]);
+    assert.deepEqual(effects.active(100).map(effect => effect.position), [[2, 0]]);
+});

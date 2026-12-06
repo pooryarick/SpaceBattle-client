@@ -3,6 +3,7 @@ import { startingRules, proposalFleets, proposalMeteors } from './lobby-rules.mj
 import { readLobby } from './lobby-status.mjs';
 import { lobbyStep } from './lobby-step.mjs';
 import { createRulesEditor } from './rules-editor.mjs';
+import { proposalDraft } from './rules-draft.mjs';
 import { callGame, chooseGame, enterCreatedGame, getSession, observeSession } from './session.mjs';
 import { byId, showPage, unlockBattle } from './shell.mjs';
 
@@ -69,7 +70,7 @@ function render() {
     proposal.hidden = !current;
     if (!current) proposal.open = false;
     const preview = byId('proposal-json');
-    const json = current ? JSON.stringify(current.rules, null, 2) : '';
+    const json = current ? JSON.stringify(proposalDraft(current.rules), null, 2) : '';
     if (preview.textContent !== json) preview.textContent = json;
     byId('revision').textContent = current ? `Версия ${current.revision}` : '';
     byId('proposal-detail').textContent = current && !started ? `Подтверждений ${confirmed.length} из ${fleets.length || 2}` : '';

@@ -17,6 +17,7 @@ export function parseRulesDraft(text) {
     try { rules = JSON.parse(text); }
     catch { throw new Error('Проверьте синтаксис JSON.'); }
     if (!isObject(rules)) throw new Error('Правила должны быть объектом JSON.');
+    if (rules.availableActions === null) delete rules.availableActions;
     const unknown = Object.keys(rules).find(key => !ruleFields.includes(key));
     if (unknown) throw new Error(`Неизвестное поле правил «${unknown}».`);
 
@@ -52,6 +53,7 @@ export function standardRules(rules, catalog) {
     const missing = standardPackages.filter(name => !catalog.includes(name));
     if (missing.length) throw new Error(`На сервере нет штатных пакетов: ${missing.join(', ')}.`);
     const packages = standardPackages.concat(rules.parameters?.['Battle.Meteors'] && catalog.includes('meteors-v1') ? ['meteors-v1'] : []);
+    if (catalog.includes('battle-replay-v1')) packages.push('battle-replay-v1');
     const plugins = [...new Set([...packages, ...(rules.plugins ?? [])])];
     if (plugins.length > 16) throw new Error('В одной партии можно выбрать не больше 16 плагинов.');
     return {
