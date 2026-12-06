@@ -226,6 +226,11 @@ tbody tr:hover { background: #1a2030; }
 .lab-advanced { color: var(--muted); border-top: 1px solid var(--border); padding: 6px 0; font-size: 11px; }
 .lab-advanced summary { cursor: pointer; }
 .lab-advanced .lab-fields { margin-top: 7px; }
+.metric-note { color: var(--muted); font-size: 13px; }
+#transfer-hint:empty, #transfer-target-hint:empty { display: none; }
+.metric-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 14px 22px; margin: 0; padding: 3px 16px 16px; }
+.metric-terms dt { color: var(--text); font-weight: 650; }
+.metric-terms dd { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 .lab-error { color: var(--red); font-size: 12px; }
 .lab-status, .lab-badge { display: inline-flex; gap: 7px; align-items: center; border: 1px solid var(--border); border-radius: 20px; padding: 4px 9px; color: var(--muted); font: 11px var(--mono); }
 .lab-status::before { content: ''; background: currentColor; width: 6px; height: 6px; border-radius: 50%; }

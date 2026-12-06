@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./style.css">
     <script type="module" src="./app.js"></script>
     <script type="module" src="./lab.js"></script>
+    <script type="module" src="./transfer.mjs"></script>
 </head>
 <body>
     <header class="topbar">
@@ -17,7 +18,9 @@
                 <a href="#overview">Обзор</a>
                 <a href="#http">HTTP</a>
                 <a href="#engine">Движок</a>
+                <a href="#transfer">Перенос</a>
                 <a href="#lab">Нагрузка</a>
+                <a href="#terms">Термины</a>
             </nav>
             <div class="connection" role="status" id="connection" data-state="loading">
                 <span class="status-dot" aria-hidden="true"></span><span id="connection-label">Подключение</span>
@@ -151,6 +154,33 @@
                 </table>
             </div>
         </section>
+        <section id="transfer" class="panel table-panel" aria-labelledby="transfer-heading">
+            <header class="panel-head"><div><h3 id="transfer-heading">Перенос партии на другой сервер</h3><p>Выберите партию на текущем сервере и настроенный сервер назначения.</p></div></header>
+            <form id="transfer-connect" class="lab-form">
+                <label>Токен оператора переноса <input name="token" type="password" autocomplete="off" required></label>
+                <div class="lab-buttons"><button class="button" type="submit">Показать партии и серверы</button></div>
+                <p id="transfer-hint" class="metric-note" role="status">Введите токен, настроенный на исходном сервере.</p>
+            </form>
+            <form id="transfer-form" class="lab-form" hidden>
+                <label><span id="transfer-scope-label">Куда перенести</span>
+                    <select name="scope" aria-labelledby="transfer-scope-label">
+                        <option value="all">Все настроенные получатели</option>
+                        <option value="local">На этом компьютере</option>
+                        <option value="network">Устройство в сети</option>
+                    </select>
+                </label>
+                <div class="lab-fields">
+                    <label><span id="transfer-game-label">Партия</span><select name="gameId" aria-labelledby="transfer-game-label" required disabled></select></label>
+                    <label><span id="transfer-destination-label">Сервер назначения</span><select name="destination" aria-labelledby="transfer-destination-label" required disabled></select></label>
+                </div>
+                <p id="transfer-target-hint" class="metric-note" role="status"></p>
+                <div class="lab-buttons">
+                    <button class="button lab-primary" id="transfer-submit" type="submit" disabled>Перенести партию</button>
+                    <button class="button" id="transfer-refresh" type="button">Обновить список</button>
+                </div>
+                <p id="transfer-feedback" class="metric-note" role="status" hidden></p>
+            </form>
+        </section>
         <section id="lab" class="load-lab" aria-labelledby="lab-heading">
             <div class="section-heading lab-heading">
                 <div><h2 id="lab-heading">Нагрузочная лаборатория</h2><p>Штатные очереди и игровой цикл на отдельных тестовых потоках</p></div>
@@ -184,8 +214,14 @@
                             <summary>Работа команды и бюджеты</summary>
                             <div class="lab-fields">
                                 <label>Работа команды, мкс <input required name="workMicroseconds" type="number" min="0" max="1500" value="0"></label>
-                                <label>Бюджет p95, мс <input required name="waitBudgetMs" type="number" min=".1" max="5000" step=".1" value="20"></label>
-                                <label>Бюджет отказов, % <input required name="rejectionBudgetPct" type="number" min="0" max="100" step=".1" value="1"></label>
+                                <label>Бюджет ожидания p95, мс
+                                    <input required name="waitBudgetMs" type="number" min=".1" max="5000" step=".1" value="20" aria-describedby="wait-budget-help">
+                                    <span id="wait-budget-help">Порог времени в очереди до начала выполнения для 95% принятых команд.</span>
+                                </label>
+                                <label>Бюджет отказов, %
+                                    <input required name="rejectionBudgetPct" type="number" min="0" max="100" step=".1" value="1" aria-describedby="rejection-budget-help">
+                                    <span id="rejection-budget-help">Допустимая доля команд, которые очередь не приняла.</span>
+                                </label>
                             </div>
                         </details>
                         <div class="lab-buttons">
@@ -259,6 +295,19 @@
                     <tbody id="lab-history"><tr><td colspan="8" class="table-empty">Прогонов пока нет</td></tr></tbody></table>
                 </div>
             </section>
+        </section>
+        <section id="terms" class="panel table-panel" aria-labelledby="terms-heading">
+            <header class="panel-head"><h3 id="terms-heading">Что означают показатели</h3></header>
+            <dl class="metric-terms">
+                <div><dt>p50, p95, p99</dt><dd>Время, в которое укладываются примерно 50%, 95% и 99% замеров. Например, p95 = 20 мс означает, что около 95 из 100 запросов или команд уложились в 20 мс.</dd></div>
+                <div><dt>Бюджет</dt><dd>Порог для оценки прогона. Лаборатория сравнивает с ним p95 ожидания и долю отказов. Превышение порога влияет на итог прогона.</dd></div>
+                <div><dt>Ожидание и выполнение</dt><dd>Ожидание измеряется от поступления команды до начала работы. Выполнение — от начала работы до её завершения.</dd></div>
+                <div><dt>Отказ и ошибка выполнения</dt><dd>Отказ считается, когда очередь не приняла команду. Ошибка выполнения означает, что принятая команда завершилась с ошибкой. HTTP 503 показывает ответы о временной недоступности сервера.</dd></div>
+                <div><dt>Лимит очереди и заполнение</dt><dd>Лимит задаёт число принятых незавершённых операций на поток. Заполнение показывает долю занятых мест.</dd></div>
+                <div><dt>Квант игры</dt><dd>Бюджет времени, по которому игровой поток решает, когда отдать очередь другой партии. Одна команда может выполняться дольше кванта.</dd></div>
+                <div><dt>CPU, RSS и GC</dt><dd>CPU показывает долю доступного процессорного времени, RSS — объём памяти процесса в оперативной памяти, GC — сборку мусора в .NET.</dd></div>
+                <div><dt>Пропускная способность</dt><dd>Сколько операций завершается за секунду. Пик в настройках нагрузки задаёт темп подачи, а график показывает фактические завершения.</dd></div>
+            </dl>
         </section>
     </main>
 </body>
