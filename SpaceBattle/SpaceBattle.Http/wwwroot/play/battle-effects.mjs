@@ -6,10 +6,12 @@ export class BattleEffects {
 
     reset() { this.#effects = []; }
 
-    observe(previous, next, now) {
+    observe(previous, next, now, recordedShots = []) {
         const remaining = new Set(next.map(item => item.id));
         const prior = new Map(previous.map(item => [item.id, item]));
-        for (const item of previous) {
+        const shots = new Map([...previous.filter(item => item.kind === 'Projectile'), ...recordedShots]
+            .map(item => [item.id, item]));
+        for (const item of shots.values()) {
             if (item.kind === 'Projectile' && item.position && !remaining.has(item.id))
                 this.#add('trace', item, now, shotDuration);
         }

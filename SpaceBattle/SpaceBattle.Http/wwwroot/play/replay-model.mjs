@@ -53,9 +53,19 @@ export function importReplay(text) {
         if (!Number.isSafeInteger(entry?.at) || entry.at <= last || entry.at > 86_400_000)
             throw new Error('Неверный порядок кадров.');
         last = entry.at;
-        return { at: entry.at, frame: cleanFrame(entry.frame) };
+        const step = Number.isSafeInteger(entry.step) && entry.step > 0 ? entry.step : undefined;
+        return { at: entry.at, ...(step === undefined ? {} : { step }), frame: cleanFrame(entry.frame) };
     });
     return { version: 1, game: replay.game, player: replay.player ?? null, frames };
+}
+
+export function serverReplay(game, player, frames) {
+    return importReplay(JSON.stringify({ version: 1, game, player, frames }));
+}
+
+export function replayDelay(current, next, speed) {
+    const gap = next.step ? 120 : next.at - current.at;
+    return Math.min(3000, Math.max(30, gap / speed));
 }
 
 export function replayTime(at) {

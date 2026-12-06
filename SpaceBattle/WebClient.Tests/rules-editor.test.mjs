@@ -154,6 +154,8 @@ test('the standard preset keeps extra plugins and refuses packages absent on the
         [...standardPackages, 'extension-v1']);
     assert.throws(() => standardRules({}, ['movement-v1']), /нет штатных пакетов/);
     assert.throws(() => parseRulesDraft('{"plugins":["game","game"]}'), /повторения/);
+    assert.deepEqual(parseRulesDraft('{"availableActions":null,"actions":{}}'), { actions: {} });
+    assert.deepEqual(parseRulesDraft('{"availableActions":[]}'), { availableActions: [] });
     assert.throws(() => parseRulesDraft('{"actions":{"Move":[]}}'), /хотя бы один шаг/);
     assert.throws(() => parseRulesDraft('{"parameters":[]}'), /объектом JSON/);
     assert.throws(() => parseRulesDraft('{"packages":[]}'), /Неизвестное поле/);

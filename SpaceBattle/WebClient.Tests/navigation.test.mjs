@@ -38,9 +38,9 @@ test('links and direct addresses follow login, lobby, live battle, then results'
     assert.equal(location.hash, '#lobby');
     unlockBattle();
     open('battle');
-    expect('battle', ['login', 'bots', 'lobby', 'battle']);
+    expect('battle', ['login', 'bots', 'lobby', 'battle', 'replays']);
     open('bots');
-    expect('bots', ['login', 'bots', 'lobby', 'battle']);
+    expect('bots', ['login', 'bots', 'lobby', 'battle', 'replays']);
     unlockBattle(true);
     expect('bots', ['login', 'bots', 'lobby', 'battle', 'replays']);
     open('replays');

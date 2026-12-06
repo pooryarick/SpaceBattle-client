@@ -18,13 +18,14 @@ const routes = {
         /^\/programs\/languages$/,
         /^\/players\/me\/program$/,
         /^\/rule-library$/,
-        /^\/games\/[^/]+\/(?:rules|state|result|orders\/[\da-f-]+)$/i,
+        /^\/games\/[^/]+\/(?:rules|state|result|replay|orders\/[\da-f-]+)$/i,
         /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i,
         /^\/operations\/transfers$/
     ],
     POST: [
         /^\/local\/games(?:\/from-login)?$/,
         /^\/auth\/player-token$/,
+        /^\/games\/[^/]+\/abort$/i,
         /^\/games\/[^/]+\/rules\/(?:lobby|\d+\/(?:confirm|start))$/,
         /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i,
         /^\/operations\/transfers$/

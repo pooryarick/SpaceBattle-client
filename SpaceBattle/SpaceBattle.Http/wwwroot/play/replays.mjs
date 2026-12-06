@@ -1,5 +1,7 @@
 import { getBattle, observeBattle, publishBattle } from './battle-state.mjs';
-import { importReplay, replayLimit, replayTime, ReplayCapture } from './replay-model.mjs';
+import { gamePath } from './api.mjs';
+import { importReplay, replayDelay, replayLimit, replayTime, ReplayCapture, serverReplay } from './replay-model.mjs';
+import { callGame, getSession, observeSession } from './session.mjs';
 import { byId, showPage } from './shell.mjs';
 
 const button = document.createElement('button');
@@ -11,6 +13,9 @@ byId('battle-toolbar').append(button);
 const note = byId('replay-note');
 const seek = byId('replay-seek');
 const play = byId('replay-play');
+const previous = byId('replay-previous');
+const next = byId('replay-next');
+const load = byId('replay-server');
 let capture = null, replay = null, timer, index = 0, running = false;
 
 function updateReplayInfo() {
@@ -58,8 +63,12 @@ observeBattle(view => {
 function showFrame(position, blend = 0) {
     index = Math.max(0, Math.min(position, replay.frames.length - 1));
     seek.value = String(index);
-    const { frame, at } = replay.frames[index];
-    byId('replay-time').textContent = `${replayTime(at)} / ${replayTime(replay.frames.at(-1).at)}`;
+    const { frame, at, step } = replay.frames[index];
+    previous.disabled = index === 0;
+    next.disabled = index === replay.frames.length - 1;
+    byId('replay-time').textContent = step
+        ? `Шаг ${step} / ${replay.frames.at(-1).step}`
+        : `${replayTime(at)} / ${replayTime(replay.frames.at(-1).at)}`;
     publishBattle({ mode: 'replay', game: replay.game, player: replay.player, frame, blend });
 }
 
@@ -72,21 +81,42 @@ function pause() {
 function advance() {
     clearTimeout(timer);
     if (!running || index >= replay.frames.length - 1) { pause(); return; }
-    const step = replay.frames[index + 1].at - replay.frames[index].at;
-    const delay = Math.min(3000, Math.max(30, step / Number(byId('replay-speed').value)));
+    const delay = replayDelay(replay.frames[index], replay.frames[index + 1], Number(byId('replay-speed').value));
     timer = setTimeout(() => {
-        showFrame(index + 1, Math.min(delay, 340));
+        showFrame(index + 1, replay.frames[index + 1].step ? 0 : Math.min(delay, 340));
         advance();
     }, delay);
 }
 
-byId('replay-open').addEventListener('click', () => {
+function open() {
     if (!replay) return;
     pause();
     if (capture) finish('Запись сохранена перед просмотром.');
     seek.max = String(replay.frames.length - 1);
     showFrame(0);
     showPage('battle');
+}
+byId('replay-open').addEventListener('click', open);
+observeSession(session => { load.disabled = !session; });
+load.addEventListener('click', async () => {
+    const session = getSession();
+    if (!session) return;
+    load.disabled = true;
+    try {
+        const { data } = await callGame(gamePath(session.game) + '/replay');
+        if (session !== getSession()) return;
+        if (!data?.frames?.length) throw new Error('В записи пока нет кадров.');
+        if (capture) finish('Текущая запись завершена.');
+        replay = serverReplay(session.game, session.player, data.frames);
+        updateReplayInfo();
+        note.textContent = data.truncated ? 'Доступны последние шаги партии.' : '';
+        open();
+    } catch (error) {
+        if (session === getSession()) note.textContent = error.status === 404
+            ? 'Серверная запись недоступна. Новый бой должен включать пакет battle-replay-v1.' : error.message;
+    } finally {
+        if (session === getSession()) load.disabled = false;
+    }
 });
 play.addEventListener('click', () => {
     if (running) { pause(); return; }
@@ -95,7 +125,9 @@ play.addEventListener('click', () => {
     play.textContent = 'Пауза';
     advance();
 });
-seek.addEventListener('input', () => { showFrame(Number(seek.value)); if (running) advance(); });
+seek.addEventListener('input', () => { pause(); showFrame(Number(seek.value)); });
+previous.addEventListener('click', () => { pause(); showFrame(index - 1); });
+next.addEventListener('click', () => { pause(); showFrame(index + 1); });
 byId('replay-speed').addEventListener('change', () => { if (running) advance(); });
 document.addEventListener('play:navigation', event => { if (event.detail !== 'battle' && running) pause(); });
 

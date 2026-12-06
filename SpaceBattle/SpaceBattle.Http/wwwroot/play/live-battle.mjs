@@ -12,6 +12,12 @@ join.className = 'primary';
 join.textContent = 'Вернуться к партии';
 join.hidden = true;
 byId('battle-toolbar').prepend(join);
+const abort = document.createElement('button');
+abort.type = 'button';
+abort.id = 'abort-battle';
+abort.textContent = 'Прервать бой';
+abort.hidden = true;
+byId('battle-toolbar').append(abort);
 const status = byId('battle-status');
 const delay = byId('battle-delay');
 const outcome = byId('battle-result');
@@ -19,6 +25,9 @@ let read;
 let timer;
 let lastSample = 0;
 let failures = 0;
+let historyStep = 0;
+let historyRetry = 0;
+let aborting;
 let battleVisible = location.hash === '#battle';
 
 function writeStatus(next) {
@@ -48,6 +57,26 @@ function enter() {
     fetchFrame();
 }
 
+async function readShots(session, signal) {
+    if (performance.now() < historyRetry) return [];
+    try {
+        const { data } = await callGame(gamePath(session.game) + '/replay?after=' + historyStep, { signal });
+        if (signal.aborted || session !== getSession() || !Array.isArray(data?.frames)) return [];
+        historyStep = data.frames.at(-1)?.step ?? historyStep;
+        const since = (data.frames.at(-1)?.at ?? 0) - 1000;
+        const shots = new Map();
+        for (const { at, frame } of data.frames) {
+            if (at < since) continue;
+            for (const item of normalizeFrame(frame).items)
+                if (item.kind === 'Projectile' && item.position) shots.set(item.id, item);
+        }
+        return [...shots.values()];
+    } catch {
+        if (!signal.aborted && session === getSession()) historyRetry = performance.now() + 3000;
+        return [];
+    }
+}
+
 async function fetchFrame() {
     const session = getSession();
     if (!session || getBattle().mode !== 'live') return;
@@ -58,7 +87,8 @@ async function fetchFrame() {
     let missing = false;
     let retryAfter = null;
     try {
-        const { data } = await callGame(gamePath(session.game) + '/state', { signal: controller.signal });
+        const state = callGame(gamePath(session.game) + '/state', { signal: controller.signal });
+        const [{ data }, recordedShots] = await Promise.all([state, readShots(session, controller.signal)]);
         if (read !== controller || session !== getSession()) return;
         const snapshot = normalizeFrame(data);
         const previous = getBattle().frame;
@@ -71,7 +101,7 @@ async function fetchFrame() {
         lastSample = now;
         failures = 0;
         delay.textContent = Math.round(now - started) + ' мс';
-        publishBattle({ mode: 'live', game: session.game, player: session.player, frame, blend });
+        publishBattle({ mode: 'live', game: session.game, player: session.player, frame, blend, recordedShots });
         if (frame.archived || frame.progress?.isFinished) unlockBattle(true);
         writeStatus(finalView ? 'Бой завершён. На карте последний снимок перед завершением.'
             : frame.archived ? 'Бой в архиве.' : frame.progress?.isFinished ? 'Бой завершён.'
@@ -96,8 +126,25 @@ async function fetchFrame() {
 }
 
 join.addEventListener('click', enter);
+abort.addEventListener('click', async () => {
+    const session = getSession();
+    if (!session || aborting || !window.confirm('Прервать бой для обоих игроков? Сервер завершит его ничьей.')) return;
+    aborting = session;
+    abort.disabled = true;
+    try {
+        await callGame(gamePath(session.game) + '/abort', { method: 'POST' });
+        if (session === getSession() && getBattle().mode === 'live') enter();
+    } catch (error) {
+        if (session === getSession()) byId('announcements').textContent = error.status === 404
+            ? 'Сервер не предоставил команду прерывания боя.' : error.message;
+    } finally {
+        if (aborting === session) aborting = null;
+        abort.disabled = Boolean(aborting);
+    }
+});
 observeBattle(view => {
     join.hidden = view.mode !== 'replay';
+    abort.hidden = view.mode !== 'live' || !view.frame?.progress?.hasStarted || view.frame.progress.isFinished;
     byId('battle-to-replays').hidden = view.mode !== 'live' || !(view.frame?.archived || view.frame?.progress?.isFinished);
     const result = battleOutcome(view.frame, view.player);
     outcome.textContent = result ?? '';
@@ -110,6 +157,8 @@ observeBattle(view => {
 });
 observeSession(() => {
     stop();
+    historyStep = historyRetry = 0;
+    aborting = null;
     if (getBattle().mode !== 'idle') publishBattle({ mode: 'idle', game: null, player: null, frame: null, blend: 0 });
 });
 document.addEventListener('play:navigation', event => {

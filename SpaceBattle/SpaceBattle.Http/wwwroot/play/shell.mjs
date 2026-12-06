@@ -3,7 +3,7 @@ export const byId = id => document.getElementById(id);
 const routes = {
     login: ['login'],
     lobby: ['login', 'bots', 'lobby'],
-    battle: ['login', 'bots', 'lobby', 'battle'],
+    battle: ['login', 'bots', 'lobby', 'battle', 'replays'],
     finished: ['login', 'bots', 'lobby', 'battle', 'replays']
 };
 let stage = 'login';

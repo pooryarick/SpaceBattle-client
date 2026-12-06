@@ -39,6 +39,7 @@
                 <div class="panel-body form-layout">
                     <p class="subtle" id="replay-summary">Записи ещё нет. Начните её на карте во время боя.</p>
                     <div class="toolbar">
+                        <button id="replay-server" type="button" disabled>Открыть шаги партии</button>
                         <button id="replay-open" class="primary" type="button" disabled>Смотреть на карте</button>
                         <button id="replay-export" type="button" disabled>Скачать JSON</button>
                     </div>
@@ -208,7 +209,9 @@
                         <output id="map-scale" class="map-scale"></output>
                     </footer>
                     <div class="replay-transport" id="replay-transport" hidden>
+                        <button id="replay-previous" type="button" aria-label="Предыдущий кадр">Назад</button>
                         <button id="replay-play" type="button">Воспроизвести</button>
+                        <button id="replay-next" type="button" aria-label="Следующий кадр">Вперёд</button>
                         <label class="replay-track">Кадр <input id="replay-seek" type="range" min="0" value="0" max="0"></label>
                         <output id="replay-time"></output>
                         <label>Скорость
