@@ -9,6 +9,7 @@ export function startingRules(player, rival, preset, meteors = false) {
     const fleet = Object.hasOwn(fleetPresets, preset) ? fleetPresets[preset] : null;
     if (!fleet) throw new Error('Выберите доступный режим.');
     const parameters = {
+        'Programs.Automatic': true,
         'Fleet.Starting': { fleets: { [player]: [...fleet], [rival]: [...fleet] } },
         'objects.Projectile': { speed: 1 }
     };

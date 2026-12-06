@@ -1,12 +1,22 @@
 import { gamePath } from './api.mjs';
 import { startingRules, proposalFleets, proposalMeteors } from './lobby-rules.mjs';
 import { readLobby } from './lobby-status.mjs';
+import { lobbyStep } from './lobby-step.mjs';
 import { callGame, chooseGame, enterCreatedGame, getSession, observeSession } from './session.mjs';
-import { byId, showPage } from './shell.mjs';
+import { byId, showPage, unlockBattle } from './shell.mjs';
 
 const form = byId('lobby-form');
 const output = byId('lobby-message');
 const path = session => gamePath(session.game) + '/rules';
+const directions = {
+    loading: 'Загружаем состояние лобби…',
+    propose: 'Укажите ID соперника и предложите правила боя.',
+    confirm: 'Проверьте состав флота и подтвердите предложенные правила.',
+    wait: 'Вы подтвердили правила. Ждём второго игрока.',
+    start: 'Оба игрока согласились. Бой можно начать, когда загружены обе программы.',
+    battle: 'Бой начался. Перейдите к карте, чтобы наблюдать за программами игроков.',
+    finished: 'Бой завершён. Откройте итог или выберите другую партию.'
+};
 let current = null;
 let lobbyStatus = 'unknown';
 let visible = location.hash === '#lobby';
@@ -22,33 +32,48 @@ function feedback(text, error = false) {
 
 function render() {
     const session = getSession();
-    const archived = lobbyStatus === 'archived';
+    const step = lobbyStep(lobbyStatus, current, session?.player);
+    const finished = step === 'finished';
+    const started = finished || step === 'battle';
+    const instruction = byId('lobby-next');
+    const direction = directions[step];
+    if (instruction.textContent !== direction) instruction.textContent = direction;
+    if (started) unlockBattle(finished);
     byId('lobby-meta').textContent = session ? `Партия ${session.game} · ${session.player}` : 'Войдите, чтобы подключиться к партии.';
     byId('lobby-login').hidden = Boolean(session);
     byId('lobby-switch-game').hidden = !session;
     const newGame = byId('lobby-new-game');
     newGame.hidden = !canCreateGame;
     newGame.disabled = busy;
-    byId('lobby-propose').disabled = !session || lobbyStatus === 'unknown' || archived || busy || Boolean(current?.hasStarted);
+    byId('setup-title').textContent = started ? 'Другая партия' : 'Настройка флота';
+    byId('lobby-opponent').hidden = started && !canCreateGame;
+    byId('lobby-rules-fields').hidden = started;
+    const propose = byId('lobby-propose');
+    propose.hidden = started;
+    propose.disabled = !session || step === 'loading' || started || busy;
+    propose.classList.toggle('primary', step === 'propose');
+    propose.textContent = current ? 'Предложить новые условия' : 'Предложить правила';
     const confirmed = current?.confirmedBy ?? [];
     const fleets = proposalFleets(current);
     const players = fleets.length ? fleets : confirmed.map(player => [player, []]);
-    const ready = confirmed.length >= (fleets.length || 2);
+    byId('lobby-agreement').hidden = !current && !started;
     byId('revision').textContent = current ? `Версия ${current.revision}` : '';
-    byId('proposal-detail').textContent = archived ? 'Партия завершена. Итог сохранён.' : current?.hasStarted ? 'Бой начался.' : current
-        ? `Подтверждений ${confirmed.length} из ${fleets.length || 2}`
-        : lobbyStatus === 'room' ? 'Лобби создано. Предложите состав флота.' : 'В этой партии пока нет предложения.';
+    byId('proposal-detail').textContent = current && !started ? `Подтверждений ${confirmed.length} из ${fleets.length || 2}` : '';
     byId('proposal-meteors').hidden = !current;
     byId('proposal-meteors').textContent = proposalMeteors(current) ? 'Метеориты включены' : 'Метеориты отключены';
-    byId('lobby-confirm').disabled = !current || busy || current.hasStarted || confirmed.includes(session?.player);
-    byId('lobby-start').disabled = !current || busy || current.hasStarted || !ready;
+    const confirm = byId('lobby-confirm');
+    confirm.hidden = step !== 'confirm';
+    confirm.disabled = busy || confirm.hidden;
+    const start = byId('lobby-start');
+    start.hidden = step !== 'start';
+    start.disabled = busy || start.hidden;
     const enter = byId('lobby-enter');
-    enter.hidden = !archived && !current?.hasStarted;
-    enter.textContent = archived ? 'Посмотреть итог' : 'Перейти к бою';
+    enter.hidden = !started;
+    enter.textContent = finished ? 'Посмотреть итог боя' : 'Перейти к бою';
     byId('participants').replaceChildren(...players.map(([player, ships]) => {
         const row = document.createElement('li');
         const name = document.createElement('strong');
-        name.textContent = `${player}${ships.length ? ' · ' + ships.length + ' кор.' : ''}`;
+        name.textContent = `${player}${player === session?.player ? ' (вы)' : ''}${ships.length ? ' · ' + ships.length + ' кор.' : ''}`;
         const status = document.createElement('span');
         status.textContent = confirmed.includes(player) ? 'Подтвердил' : 'Ожидание';
         row.append(name, status);
@@ -62,7 +87,7 @@ async function refresh(manual = false) {
     clearTimeout(timer);
     pending?.abort();
     const session = getSession();
-    if (!session || !visible || lobbyStatus === 'archived' || (busy && !manual)) return;
+    if (!session || !visible || ['archived', 'finished'].includes(lobbyStatus) || (busy && !manual)) return;
     const handle = new AbortController();
     pending = handle;
     try {
@@ -72,7 +97,6 @@ async function refresh(manual = false) {
         if (pending !== handle || getSession() !== session) return;
         current = proposal;
         lobbyStatus = status;
-        if (status === 'archived') feedback('Для новой игры выберите другой ID партии, доступный обоим пилотам.');
     } catch (error) {
         if (pending !== handle || handle.signal.aborted || getSession() !== session) return;
         if (!output.textContent) feedback(error.message, true);
@@ -80,12 +104,12 @@ async function refresh(manual = false) {
         if (pending === handle) {
             pending = null;
             render();
-            if (visible && getSession() === session && lobbyStatus !== 'archived') timer = setTimeout(refresh, 1400);
+            if (visible && getSession() === session && !['archived', 'finished'].includes(lobbyStatus)) timer = setTimeout(refresh, 1400);
         }
     }
 }
 
-async function update(operation, success, { newGame = false } = {}) {
+async function update(operation, success = '', { newGame = false } = {}) {
     const session = getSession();
     const available = newGame ? canCreateGame : lobbyStatus === 'room' || lobbyStatus === 'missing';
     if (!session || busy || !available) return;
@@ -119,7 +143,7 @@ form.addEventListener('submit', event => {
             lobbyStatus = 'room';
         }
         await callGame(path(session), { method: 'PUT', data: rules });
-    }, 'Флот предложен. Оба пилота должны подтвердить эту версию.');
+    });
 });
 
 byId('lobby-new-game').addEventListener('click', () => {
@@ -144,20 +168,24 @@ byId('lobby-confirm').addEventListener('click', () => {
     if (revision == null) return;
     update(async session => {
         await callGame(`${path(session)}/${revision}/confirm`, { method: 'POST' });
-    }, 'Вы подтвердили условия боя.');
+    });
 });
 
 byId('lobby-start').addEventListener('click', () => {
     const revision = current?.revision;
     if (revision == null) return;
+    if (current.rules?.parameters?.['Programs.Automatic'] !== true) {
+        feedback('Предложите новые условия для боя программ и подтвердите их обеими сторонами.', true);
+        return;
+    }
     update(async session => {
         await callGame(`${path(session)}/${revision}/start`, { method: 'POST' });
-        if (getSession() === session) byId('open-live')?.click();
+        if (getSession() !== session) return;
+        unlockBattle();
         showPage('battle');
-    }, 'Бой начался.');
+    });
 });
 
-byId('lobby-enter').addEventListener('click', () => byId('open-live')?.click());
 byId('lobby-switch-game').addEventListener('click', chooseGame);
 
 async function checkNewGames(session) {

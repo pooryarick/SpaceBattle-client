@@ -1,5 +1,5 @@
 import { ApiError, createApi, tokenClaims } from './api.mjs';
-import { announce, byId, showPage } from './shell.mjs';
+import { announce, byId, resetNavigation, showPage } from './shell.mjs';
 
 const request = createApi();
 const form = byId('sign-in');
@@ -20,7 +20,7 @@ function display(session) {
     form.hidden = Boolean(session);
     byId('signed-in').hidden = !session;
     const connection = byId('connection');
-    connection.textContent = session ? session.player : 'Автономно';
+    connection.textContent = session ? session.player : 'Вход не выполнен';
     connection.dataset.tone = session ? 'good' : 'muted';
     byId('pilot-session').textContent = session ? `${session.player} · партия ${session.game}` : '';
 }
@@ -30,6 +30,7 @@ function setSession(next) {
     active = next;
     display(next);
     for (const observer of observers) observer(next);
+    resetNavigation(Boolean(next));
     if (next) {
         expires = setTimeout(() => endSession('Срок сеанса истёк. Войдите снова, чтобы вернуться к партии.'),
             Math.max(0, next.expiresAt - Date.now()));
@@ -101,7 +102,7 @@ form.addEventListener('submit', async event => {
         setSession(gameSession(game, data?.accessToken));
         message.textContent = '';
         announce('');
-        showPage(byId('lobby') ? 'lobby' : 'battle');
+        showPage('bots');
     } catch (error) {
         message.textContent = error.message;
         message.dataset.error = 'true';

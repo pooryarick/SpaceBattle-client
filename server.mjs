@@ -16,14 +16,17 @@ const routes = {
     GET: [
         /^\/local\/games$/,
         /^\/programs\/languages$/,
+        /^\/players\/me\/program$/,
         /^\/games\/[^/]+\/(?:rules|state|result|orders\/[\da-f-]+)$/i,
-        /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i
+        /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i,
+        /^\/operations\/transfers$/
     ],
     POST: [
         /^\/local\/games$/,
-        /^\/(?:auth\/player-token|messages)$/,
-        /^\/games\/[^/]+\/(?:rules\/(?:lobby|\d+\/(?:confirm|start))|program\/run)$/,
-        /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i
+        /^\/auth\/player-token$/,
+        /^\/games\/[^/]+\/rules\/(?:lobby|\d+\/(?:confirm|start))$/,
+        /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i,
+        /^\/operations\/transfers$/
     ],
     PUT: [/^\/games\/[^/]+\/rules$/, /^\/players\/me\/program\/[^/]+$/]
 };

@@ -72,13 +72,55 @@ test('client serves browser assets and forwards only the required API routes', a
     ]);
 });
 
-test('client loads without API and returns an explicit error for failed upstream requests', async t => {
+test('the client serves its interface without providing routes for manual orders', async t => {
     const backend = await listen(t, http.createServer(request => request.socket.destroy()));
     const client = await listen(t, createClientServer(backend));
     const page = await fetch(client + '/');
     assert.equal(new URL(page.url).pathname, '/play/');
-    assert.match(await page.text(), /SpaceBattle/);
-    const response = await fetch(client + '/programs/languages');
-    assert.equal(response.status, 502);
-    assert.match((await response.json()).error, /SpaceBattle/);
+    const markup = await page.text();
+    assert.match(markup, /SpaceBattle/);
+    assert.doesNotMatch(markup, /training|Учебн|order-actions|bot-run/);
+    const removed = await fetch(client + '/play/orders.mjs');
+    assert.equal(removed.status, 404);
+    await removed.text();
+
+    const order = await fetch(client + '/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gameId: 'duel', command: 'FleetOrder', args: { id: 'a', action: 'Movement' } })
+    });
+    assert.equal(order.status, 404);
+    assert.match((await order.json()).error, /Маршрут/);
+    const manualTurn = await fetch(client + '/games/duel/program/run', { method: 'POST' });
+    assert.equal(manualTurn.status, 404);
+    await manualTurn.text();
+});
+
+test('operator transfer goes to the generic operations API with the bearer token', async t => {
+    const calls = [];
+    const backend = await listen(t, http.createServer(async (request, response) => {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        calls.push([request.method, request.url, request.headers.authorization, Buffer.concat(chunks).toString()]);
+        if (request.method === 'POST') { response.writeHead(204).end(); return; }
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end('{"games":["duel"],"destinations":["backup"]}');
+    }));
+    const client = await listen(t, createClientServer(backend + '/engine/'));
+    const auth = { Authorization: 'Bearer operator' };
+    const options = await fetch(client + '/operations/transfers', { headers: auth });
+    assert.deepEqual(await options.json(), { games: ['duel'], destinations: ['backup'] });
+    const body = '{"gameId":"duel","destination":"backup"}';
+    const moved = await fetch(client + '/operations/transfers', {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body
+    });
+    assert.equal(moved.status, 204);
+    const blocked = await fetch(client + '/operations/transfers', {
+        method: 'POST', headers: { ...auth, Origin: 'https://other.test' }, body
+    });
+    assert.equal(blocked.status, 403);
+    await blocked.text();
+    assert.deepEqual(calls, [
+        ['GET', '/engine/operations/transfers', auth.Authorization, ''],
+        ['POST', '/engine/operations/transfers', auth.Authorization, body]
+    ]);
 });

@@ -1,8 +1,7 @@
 import { RadarCamera, closestItem, displayedPosition } from './radar-model.mjs';
 import { BattleEffects } from './battle-effects.mjs';
-import { getBattle, getSelection, observeBattle, observeSelection, publishBattle, selectUnit } from './battle-state.mjs';
+import { getSelection, observeBattle, observeSelection, selectUnit } from './battle-state.mjs';
 import { byId } from './shell.mjs';
-import { trainingFrame, trainingPilot } from './training-field.mjs';
 
 const canvas = byId('battle-map');
 const ctx = canvas.getContext('2d');
@@ -141,7 +140,6 @@ function paintEffect(effect, reducedMotion) {
         ctx.stroke();
     } else {
         ctx.rotate(-(effect.direction ?? 0) * Math.PI / 4);
-        if (effect.kind === 'shot') ctx.translate(18 + progress * 22, 0);
         paintProjectile();
     }
     ctx.restore();
@@ -254,38 +252,22 @@ canvas.addEventListener('keydown', event => {
     camera.pan(...pan);
     redraw();
 });
-const training = document.createElement('button');
-training.id = 'open-training';
-training.type = 'button';
-training.textContent = 'Учебная карта';
-byId('battle-toolbar').append(training);
-training.addEventListener('click', () => {
-    if (getBattle().mode === 'training') { fit(); return; }
-    publishBattle({ mode: 'training', game: null, player: trainingPilot, frame: trainingFrame(), blend: 0 });
-});
-
 observeBattle(next => {
-    const trainingReset = next.mode === 'training' && next.blend === 0;
-    const usePrevious = !trainingReset && next.mode === view?.mode && next.game === view?.game && next.player === view?.player;
+    const usePrevious = next.mode === view?.mode && next.game === view?.game && next.player === view?.player;
     previous = new Map((usePrevious ? frame?.items ?? [] : []).map(item => [item.id, item]));
     const initial = !frame?.items.length || !usePrevious;
     sampleAt = performance.now();
     if (!usePrevious || !next.frame) effects.reset();
-    else if (next.mode === 'live' || next.mode === 'training')
+    else if (next.mode === 'live')
         effects.observe(frame?.items ?? [], next.frame.items, sampleAt);
     frame = next.frame;
     view = next;
     poster.hidden = Boolean(frame?.items.length);
     poster.textContent = frame?.archived ? 'Бой завершён. Корабли в архиве.'
         : next.mode === 'live' ? 'Ожидание объектов партии' : 'Нет активного боя';
-    byId('battle-caption').textContent = next.mode === 'training' ? 'Учебная карта · локальное упражнение'
-        : next.game ? `Партия ${next.game}` : 'Тактическая карта и управление кораблями';
+    byId('battle-caption').textContent = next.game ? `Партия ${next.game}` : 'Тактическая карта';
     if (initial && frame?.items.length) fit();
     renderRoster();
     redraw();
 });
 observeSelection(() => { renderRoster(); redraw(); });
-window.addEventListener('play:receipt', event => {
-    effects.confirmedShot(event.detail, getBattle(), performance.now());
-    redraw();
-});

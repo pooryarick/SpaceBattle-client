@@ -1,11 +1,33 @@
 export const byId = id => document.getElementById(id);
 
+const routes = {
+    login: ['login'],
+    lobby: ['login', 'bots', 'lobby'],
+    battle: ['login', 'bots', 'lobby', 'battle'],
+    finished: ['login', 'bots', 'lobby', 'battle', 'replays']
+};
+let stage = 'login';
+let visiblePage;
+
 export function announce(message) {
     byId('announcements').textContent = message;
 }
 
+export function resetNavigation(signedIn) {
+    stage = signedIn ? 'lobby' : 'login';
+    showFromLocation();
+}
+
+export function unlockBattle(finished = false) {
+    if (stage === 'login' || stage === 'finished') return;
+    const next = finished ? 'finished' : 'battle';
+    if (next === stage) return;
+    stage = next;
+    showFromLocation();
+}
+
 export function showPage(page, { replace = false } = {}) {
-    const hash = '#' + page;
+    const hash = '#' + accessiblePage(page);
     if (location.hash === hash) return;
     if (replace) {
         history.replaceState(null, '', hash);
@@ -15,18 +37,25 @@ export function showPage(page, { replace = false } = {}) {
     }
 }
 
+function accessiblePage(requested) {
+    if (routes[stage].includes(requested)) return requested;
+    return stage === 'finished' ? 'battle' : stage;
+}
+
 function showFromLocation() {
     const requested = location.hash.slice(1);
-    const pages = [...document.querySelectorAll('[data-page]')];
-    const defaultPage = pages.findIndex(section => section.id === 'battle');
-    if (defaultPage > 0) pages.unshift(pages.splice(defaultPage, 1)[0]);
-    const page = pages.find(section => section.id === requested) ?? pages[0];
-    for (const section of pages) section.hidden = section !== page;
+    const page = accessiblePage(requested === 'main' ? visiblePage : requested);
+    if (requested && requested !== 'main' && requested !== page)
+        history.replaceState(null, '', '#' + page);
+    for (const section of document.querySelectorAll('[data-page]')) section.hidden = section.id !== page;
     for (const tab of document.querySelectorAll('[data-tab]')) {
-        if (tab.dataset.tab === page.id) tab.setAttribute('aria-current', 'page');
+        tab.hidden = !routes[stage].includes(tab.dataset.tab);
+        if (tab.dataset.tab === page) tab.setAttribute('aria-current', 'page');
         else tab.removeAttribute('aria-current');
     }
-    document.dispatchEvent(new CustomEvent('play:navigation', { detail: page.id }));
+    if (visiblePage === page) return;
+    visiblePage = page;
+    document.dispatchEvent(new CustomEvent('play:navigation', { detail: page }));
 }
 
 window.addEventListener('hashchange', showFromLocation);

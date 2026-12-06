@@ -21,6 +21,7 @@ test('lobby validation rejects duplicate seats and unsupported templates', () =>
 test('both players agree on slower projectiles and the optional server meteor rule', () => {
     const ordinary = startingRules('p1', 'p2', 'duel');
     const withMeteors = startingRules('p1', 'p2', 'duel', true);
+    assert.equal(ordinary.parameters['Programs.Automatic'], true);
     assert.deepEqual(ordinary.parameters['objects.Projectile'], { speed: 1 });
     assert.deepEqual(withMeteors.parameters['Battle.Meteors'], { intervalSeconds: 4, speed: 5, maxActive: 6 });
     assert.equal(proposalMeteors({ rules: ordinary }), false);

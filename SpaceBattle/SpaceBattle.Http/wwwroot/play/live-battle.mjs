@@ -3,13 +3,14 @@ import { getBattle, observeBattle, publishBattle } from './battle-state.mjs';
 import { observationDelay, battleOutcome } from './observation.mjs';
 import { normalizeFrame } from './radar-model.mjs';
 import { callGame, getSession, observeSession } from './session.mjs';
-import { byId, showPage } from './shell.mjs';
+import { byId, unlockBattle } from './shell.mjs';
 
 const join = document.createElement('button');
 join.type = 'button';
 join.id = 'open-live';
 join.className = 'primary';
-join.textContent = 'Подключиться к бою';
+join.textContent = 'Вернуться к партии';
+join.hidden = true;
 byId('battle-toolbar').prepend(join);
 const status = byId('battle-status');
 const delay = byId('battle-delay');
@@ -18,7 +19,7 @@ let read;
 let timer;
 let lastSample = 0;
 let failures = 0;
-let battleVisible = location.hash === '#battle' || !location.hash;
+let battleVisible = location.hash === '#battle';
 
 function writeStatus(next) {
     if (status.textContent !== next) status.textContent = next;
@@ -38,7 +39,7 @@ function stop() {
 
 function enter() {
     const session = getSession();
-    if (!session) { showPage('login'); return; }
+    if (!session) return;
     stop();
     const current = getBattle();
     const frame = current.mode === 'live' && current.game === session.game ? current.frame : null;
@@ -71,6 +72,7 @@ async function fetchFrame() {
         failures = 0;
         delay.textContent = Math.round(now - started) + ' мс';
         publishBattle({ mode: 'live', game: session.game, player: session.player, frame, blend });
+        if (frame.archived || frame.progress?.isFinished) unlockBattle(true);
         writeStatus(finalView ? 'Бой завершён. На карте последний снимок перед завершением.'
             : frame.archived ? 'Бой в архиве.' : frame.progress?.isFinished ? 'Бой завершён.'
             : frame.progress?.hasStarted ? 'Бой идёт' : 'Партия готовится');
@@ -95,23 +97,24 @@ async function fetchFrame() {
 
 join.addEventListener('click', enter);
 observeBattle(view => {
+    join.hidden = view.mode !== 'replay';
+    byId('battle-to-replays').hidden = view.mode !== 'live' || !(view.frame?.archived || view.frame?.progress?.isFinished);
     const result = battleOutcome(view.frame, view.player);
     outcome.textContent = result ?? '';
     outcome.hidden = !result;
     if (view.mode !== 'live') {
         stop();
         if (view.mode === 'replay') { writeStatus('Просмотр записи боя.'); return; }
-        writeStatus(view.mode === 'training' ? 'Учебная расстановка.' : 'Нет соединения с партией.');
+        writeStatus('Нет соединения с партией.');
     }
 });
-observeSession(session => {
+observeSession(() => {
     stop();
-    if (getBattle().mode === 'live') publishBattle({ mode: 'idle', game: null, player: null, frame: null, blend: 0 });
-    if (session && battleVisible && getBattle().mode === 'idle') enter();
+    if (getBattle().mode !== 'idle') publishBattle({ mode: 'idle', game: null, player: null, frame: null, blend: 0 });
 });
 document.addEventListener('play:navigation', event => {
     battleVisible = event.detail === 'battle';
-    if (battleVisible && getSession() && getBattle().mode === 'idle') enter();
+    if (battleVisible && getBattle().mode === 'idle') enter();
 });
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden && getBattle().mode === 'live' && !getBattle().frame?.progress?.isFinished) enter();
