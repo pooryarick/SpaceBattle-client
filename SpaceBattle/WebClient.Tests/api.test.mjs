@@ -30,3 +30,10 @@ test('pilot identity handles UTF-8 and incomplete JWT claims', () => {
     assert.deepEqual(tokenClaims('header.' + encoded + '.signature'), { player: 'Пилот', game: 'дуэль', expiresAt: 155000 });
     assert.throws(() => tokenClaims('invalid'));
 });
+
+test('rule validation can return an explanatory plain text error', async () => {
+    const api = createApi('https://local.test/', async () =>
+        new Response('Unknown game plugin.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+    await assert.rejects(api('/games/duel/rules', { method: 'PUT', data: {} }),
+        error => error instanceof ApiError && error.status === 404 && error.message === 'Unknown game plugin.');
+});

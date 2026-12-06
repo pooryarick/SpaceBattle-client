@@ -10,5 +10,6 @@
   </Target>
   <ItemGroup Condition="'$(SpaceBattleServerRoot)' != ''">
     <ProjectReference Include="$(SpaceBattleServerRoot)/SpaceBattle/SpaceBattle.Http/SpaceBattle.Http.csproj" />
+    <ProjectReference Include="$(SpaceBattleServerRoot)/SpaceBattle/Plugins/CollisionPlugin/CollisionPlugin.csproj" />
   </ItemGroup>
 </Project>

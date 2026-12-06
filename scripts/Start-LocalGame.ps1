@@ -19,6 +19,23 @@ if (!(Test-Path -LiteralPath (Join-Path $serverProject 'SpaceBattle.Http.csproj'
     throw 'Укажите корневую папку репозитория сервера SpaceBattle.'
 }
 $project = Join-Path $PSScriptRoot '../dashboard-api/SpaceBattle.Dashboard.csproj'
+$plugins = Join-Path $server 'SpaceBattle/Plugins'
+$libraries = Join-Path $plugins 'PluginLibraries.slnx'
+if (!(Test-Path -LiteralPath $libraries -PathType Leaf)) {
+    throw 'В репозитории сервера отсутствует актуальное решение игровых плагинов.'
+}
+if (!$NoBuild) {
+    dotnet build $libraries -c Release
+    if ($LASTEXITCODE -ne 0) { throw "Сборка игровых плагинов завершилась с кодом $LASTEXITCODE." }
+}
+
+function Get-BattlePluginPath([string]$Assembly) {
+    $path = Join-Path $plugins "$Assembly/bin/Release/net10.0/$Assembly.dll"
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Не найдена сборка $Assembly. Запустите скрипт без -NoBuild."
+    }
+    return $path
+}
 
 function New-PasswordHash([string]$Password) {
     $salt = [Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
@@ -40,6 +57,25 @@ $settings = @{
     PlayerPrograms__Automatic__Only = 'true'
     LocalGames__Players__0 = 'p1'
     LocalGames__Players__1 = 'p2'
+    Server__GamePlugins__SharedAssemblies__BattleContracts = Get-BattlePluginPath 'BattleContracts'
+    Server__HostPlugins__Programs = Get-BattlePluginPath 'AutomaticProgramBattleHost'
+}
+$packages = @{
+    'battle-v1' = 'BattleRulesPlugin'
+    'battle-presentation-v1' = 'BattlePresentationPlugin'
+    'movement-v1' = 'MovementPlugin'
+    'single-step-v1' = 'SingleStepPathsPlugin'
+    'rotation-v1' = 'RotationPlugin'
+    'shooting-v1' = 'ShootingPlugin'
+    'refuel-v1' = 'RefuelPlugin'
+    'damage-v1' = 'DamagePlugin'
+    'collisions-v1' = 'CollisionPlugin'
+    'battle-limits-v1' = 'BattleLimitsPlugin'
+    'starting-fleet-v1' = 'StartingFleetPlugin'
+    'meteors-v1' = 'MeteorsPlugin'
+}
+foreach ($package in $packages.GetEnumerator()) {
+    $settings["Server__GamePlugins__Packages__$($package.Key)"] = Get-BattlePluginPath $package.Value
 }
 foreach ($account in @{ alice = 'p1'; bob = 'p2' }.GetEnumerator() | Sort-Object Name) {
     $login = $account.Key

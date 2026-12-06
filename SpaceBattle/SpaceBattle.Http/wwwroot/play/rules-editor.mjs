@@ -1,0 +1,154 @@
+import { parseRulesDraft, proposalDraft, selectPackage, standardRules } from './rules-draft.mjs';
+
+const print = rules => JSON.stringify(rules, null, 2);
+
+export function createRulesEditor({ request, template, root = document }) {
+    const byId = id => root.getElementById(id);
+    const mode = byId('lobby-json-mode');
+    const panel = byId('lobby-rules-editor');
+    const draft = byId('lobby-json');
+    const feedback = byId('lobby-json-feedback');
+    const fromTemplate = byId('lobby-json-template');
+    const fromCurrent = byId('lobby-json-current');
+    const format = byId('lobby-json-format');
+    const refresh = byId('lobby-catalog-refresh');
+    const standard = byId('lobby-standard-packages');
+    const list = byId('lobby-packages');
+    const catalogStatus = byId('lobby-catalog-status');
+    let context = {};
+    let catalog = [];
+    let loading;
+    let loaded = false;
+    let selection = new Map();
+
+    function render() {
+        const { session, current, busy } = context;
+        const enabled = Boolean(session) && !busy;
+        panel.hidden = !mode.checked;
+        mode.disabled = !enabled;
+        draft.readOnly = !enabled;
+        fromTemplate.disabled = !enabled;
+        fromCurrent.disabled = !enabled || !current;
+        format.disabled = !enabled;
+        refresh.disabled = !enabled || Boolean(loading);
+        let picked = [];
+        let valid = false;
+        try {
+            picked = parseRulesDraft(draft.value).plugins ?? [];
+            valid = true;
+        } catch { /* Leave the draft editable and pause the controls that modify it. */ }
+        standard.disabled = !enabled || !catalog.length || !valid;
+        const names = [...new Set([...catalog, ...picked])];
+        if (names.length !== selection.size || names.some(name => !selection.has(name))) {
+            selection = new Map();
+            list.replaceChildren(...names.map(name => {
+                const label = root.createElement('label');
+                label.className = 'checkbox';
+                const input = root.createElement('input');
+                input.type = 'checkbox';
+                const text = root.createElement('span');
+                label.append(input, text);
+                selection.set(name, { input, text });
+                input.addEventListener('change', () => change(() =>
+                    selectPackage(parseRulesDraft(draft.value), name, input.checked)));
+                return label;
+            }));
+        }
+        for (const [name, { input, text }] of selection) {
+            const available = catalog.includes(name);
+            input.checked = picked.includes(name);
+            input.disabled = !enabled || !valid || (!available && !input.checked);
+            text.textContent = available || !loaded ? name : `${name} (нет в каталоге)`;
+        }
+    }
+
+    function change(next) {
+        try {
+            draft.value = print(next());
+            feedback.textContent = '';
+            feedback.dataset.error = 'false';
+        } catch (error) {
+            feedback.textContent = error.message;
+            feedback.dataset.error = 'true';
+        }
+        render();
+    }
+
+    function loadCatalog() {
+        if (!context.session) return;
+        if (loading) return loading.promise;
+        const requestHandle = { controller: new AbortController() };
+        loading = requestHandle;
+        catalogStatus.textContent = 'Загружаем список плагинов…';
+        render();
+        requestHandle.promise = receiveCatalog(requestHandle);
+        return requestHandle.promise;
+    }
+
+    async function receiveCatalog(requestHandle) {
+        try {
+            const { data } = await request('/rule-library', { signal: requestHandle.controller.signal });
+            if (loading !== requestHandle) return;
+            if (!Array.isArray(data?.plugins) || data.plugins.some(name => typeof name !== 'string'))
+                throw new Error('Сервер вернул неверный список плагинов.');
+            catalog = [...new Set(data.plugins)];
+            loaded = true;
+            catalogStatus.textContent = catalog.length ? '' : 'Сервер пока не опубликовал игровые пакеты.';
+        } catch (error) {
+            if (loading !== requestHandle) return;
+            catalogStatus.textContent = `Каталог недоступен. Поле plugins можно заполнить вручную. ${error.message}`;
+        } finally {
+            if (loading === requestHandle) {
+                loading = null;
+                render();
+            }
+        }
+    }
+
+    mode.addEventListener('change', () => {
+        if (mode.checked && !draft.value) {
+            if (context.current) change(() => proposalDraft(context.current.rules));
+            else {
+                try { draft.value = print(template()); }
+                catch { draft.value = print({ parameters: { 'Programs.Automatic': true } }); }
+            }
+        }
+        render();
+        if (mode.checked && !loaded) loadCatalog();
+    });
+    draft.addEventListener('input', () => {
+        feedback.textContent = '';
+        render();
+    });
+    fromTemplate.addEventListener('click', () => change(template));
+    fromCurrent.addEventListener('click', () => change(() => proposalDraft(context.current.rules)));
+    format.addEventListener('click', () => change(() => parseRulesDraft(draft.value)));
+    refresh.addEventListener('click', loadCatalog);
+    standard.addEventListener('click', () => change(() => standardRules(parseRulesDraft(draft.value), catalog)));
+
+    return {
+        get active() { return mode.checked; },
+        read() { return parseRulesDraft(draft.value); },
+        async completeTemplate(rules) {
+            if (!loaded) await loadCatalog();
+            if (!catalog.includes('automatic-program-battle-v1')) return rules;
+            if (rules.parameters['Battle.Meteors'] && !catalog.includes('meteors-v1'))
+                throw new Error('Выберите плагин метеоритов в редакторе JSON или снимите флажок «Метеориты».');
+            return standardRules(rules, catalog);
+        },
+        setContext(value) {
+            if (context.session !== value.session) {
+                loading?.controller.abort();
+                loading = null;
+                loaded = false;
+                catalog = [];
+                draft.value = '';
+                mode.checked = false;
+                feedback.textContent = '';
+                catalogStatus.textContent = '';
+            }
+            context = value;
+            render();
+        }
+    };
+}
