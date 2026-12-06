@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$ServerRoot,
     [ValidateRange(1024, 65535)][int]$Port = 5000,
+    [System.Net.IPAddress]$ListenAddress = [System.Net.IPAddress]::Loopback,
+    [switch]$Https,
     [ValidateNotNullOrEmpty()]
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,79}$')][string[]]$Game = @('duel', 'duel-2', 'duel-3'),
     [switch]$Dashboard,
@@ -8,6 +10,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not [System.Net.IPAddress]::IsLoopback($ListenAddress) -and -not $Https) {
+    throw 'Для приёма соединений с другого устройства запустите HTTPS и настройте сертификат сервера.'
+}
 $server = (Resolve-Path -LiteralPath $ServerRoot).Path
 $serverProject = Join-Path $server 'SpaceBattle/SpaceBattle.Http'
 if (!(Test-Path -LiteralPath (Join-Path $serverProject 'SpaceBattle.Http.csproj') -PathType Leaf)) {
@@ -32,6 +37,7 @@ $settings = @{
     Server__BattleResultsPath = $store
     Dashboard__Enabled = $Dashboard.IsPresent.ToString().ToLowerInvariant()
     LocalGames__Enabled = 'true'
+    PlayerPrograms__Automatic__Only = 'true'
     LocalGames__Players__0 = 'p1'
     LocalGames__Players__1 = 'p2'
 }
@@ -49,7 +55,8 @@ foreach ($account in @{ alice = 'p1'; bob = 'p2' }.GetEnumerator() | Sort-Object
     Write-Host "$login · $player · $password"
 }
 
-$api = "http://127.0.0.1:$Port"
+$scheme = if ($Https) { 'https' } else { 'http' }
+$api = [UriBuilder]::new($scheme, $ListenAddress.ToString(), $Port).Uri.GetLeftPart([UriPartial]::Authority)
 Write-Host "API $api · партии $($Game -join ', ')"
 $arguments = @('run', '-c', 'Release', '--project', $project, '--no-launch-profile')
 if ($NoBuild) { $arguments += '--no-build' }

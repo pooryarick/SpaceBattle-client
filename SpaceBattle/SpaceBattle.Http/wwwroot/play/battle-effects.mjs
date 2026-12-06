@@ -6,13 +6,6 @@ export class BattleEffects {
 
     reset() { this.#effects = []; }
 
-    confirmedShot(order, view, now) {
-        if (view.mode === 'live' && view.game === order.game && view.player === order.player
-            && order.action === 'Shooting' && order.status === 'Executed' && order.origin?.position) {
-            this.#add('shot', order.origin, now, shotDuration);
-        }
-    }
-
     observe(previous, next, now) {
         const remaining = new Set(next.map(item => item.id));
         const prior = new Map(previous.map(item => [item.id, item]));

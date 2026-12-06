@@ -19,10 +19,4 @@ export const starterPrograms = Object.freeze({
     ].join('\n')
 });
 
-export function botResult(response) {
-    if (response.status === 204) return { code: 'Accepted', text: 'Программа пропустила ход.' };
-    if (response.data?.orderId) return { code: 'Queued', text: 'Приказ программы в очереди.', order: response.data.orderId };
-    return { code: 'Accepted', text: 'Сервер принял приказ программы.' };
-}
-
 export const sourceBytes = text => new TextEncoder().encode(text).length;

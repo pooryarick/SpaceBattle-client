@@ -94,15 +94,6 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 .fleet-items button[aria-pressed="true"] { border-color: var(--accent); background: #132f38; }
 .fleet-items small { color: var(--muted); font: 11px var(--mono); }
 .results { background: #133136; border: 1px solid #285854; border-radius: 8px; color: #bef3e4; padding: 10px; }
-.command-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.command-grid button { justify-content: space-between; }
-.command-grid .attack { grid-column: span 2; border-color: #79583e; color: #ffd5a3; background: #2d2330; }
-kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 4px; }
-.order-log { padding: 0; margin: 0; list-style: none; display: grid; gap: 5px; max-height: 175px; overflow: auto; font-size: 12px; }
-.order-log li { display: grid; gap: 3px; background: #111e33; border-radius: 6px; border-left: 2px solid var(--quiet); padding: 5px 7px; overflow-wrap: anywhere; }
-.order-log li[data-status="Executed"] { border-color: var(--accent); }
-.order-log li[data-status="Rejected"], .order-log li[data-status="Failed"] { border-color: var(--risk); }
-.order-log small { color: var(--muted); font-size: 11px; }
 .workbench-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr); gap: 12px; align-items: start; }
 .code-input { display: block; width: 100%; min-height: 220px; background: #070e1b; color: #d4e5ff; font: 13px/1.6 var(--mono); tab-size: 4; }
 .replay-transport { border-top: 1px solid var(--border); display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 9px 14px; }
@@ -123,12 +114,13 @@ kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--borde
 .feedback:not(:empty) { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; }
 .feedback[data-error="true"] { color: var(--risk); }
 .lobby-layout { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.next-step { margin: 0 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel-raised); }
+#lobby-message:not(:empty) { margin: 0 0 14px; }
 .lobby-participants { padding: 0; margin: 0; list-style: none; }
 .lobby-participants li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .lobby-participants li span { color: var(--muted); font-size: 12px; }
 
 @media (max-width: 800px) {
-    #orders-panel { grid-row: 1; }
     .workbench-layout { grid-template-columns: minmax(0, 1fr); }
     .battle-layout { grid-template-columns: minmax(0, 1fr); }
     .lobby-layout { grid-template-columns: minmax(0, 1fr); }

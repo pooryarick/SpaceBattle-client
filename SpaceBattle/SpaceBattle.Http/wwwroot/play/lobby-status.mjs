@@ -13,6 +13,8 @@ export async function readLobby(request, game, { signal, inspectBattle = true } 
         try {
             const { data } = await request(root + '/state', { signal });
             if (data?.archived) return { status: 'archived', proposal: null };
+            if (data?.progress?.isFinished) return { status: 'finished', proposal: null };
+            if (data?.progress?.hasStarted) return { status: 'running', proposal: null };
         } catch (error) {
             if (error.status !== 404) throw error;
         }

@@ -3,7 +3,7 @@ import { fleetSummary, invitation, targetLabel } from './pilot-model.mjs';
 import { observeSession } from './session.mjs';
 import { byId } from './shell.mjs';
 
-const modes = { live: 'Сетевой бой', training: 'Полигон', replay: 'Повтор' };
+const modes = { live: 'Сетевой бой', replay: 'Повтор' };
 const gameInput = byId('sign-in').elements.game;
 const requested = new URL(location.href).searchParams.get('game');
 if (requested && requested.length <= gameInput.maxLength) gameInput.value = requested;
