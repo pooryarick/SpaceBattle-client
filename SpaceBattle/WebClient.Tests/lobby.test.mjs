@@ -18,11 +18,12 @@ test('lobby validation rejects duplicate seats and unsupported templates', () =>
     assert.equal(Object.hasOwn(startingRules('p1', '__proto__', 'duel').parameters['Fleet.Starting'].fleets, '__proto__'), true);
 });
 
-test('both players agree on slower projectiles and the optional server meteor rule', () => {
+test('the starting template uses plugin projectile defaults and can enable the meteor rule', () => {
     const ordinary = startingRules('p1', 'p2', 'duel');
     const withMeteors = startingRules('p1', 'p2', 'duel', true);
     assert.equal(ordinary.parameters['Programs.Automatic'], true);
-    assert.deepEqual(ordinary.parameters['objects.Projectile'], { speed: 1 });
+    assert.equal(Object.hasOwn(ordinary.parameters, 'objects.Projectile'), false);
+    assert.equal(Object.hasOwn(ordinary.parameters, 'Shooting.Projectile'), false);
     assert.deepEqual(withMeteors.parameters['Battle.Meteors'], { intervalSeconds: 4, speed: 5, maxActive: 6 });
     assert.equal(proposalMeteors({ rules: ordinary }), false);
     assert.equal(proposalMeteors({ rules: withMeteors }), true);
