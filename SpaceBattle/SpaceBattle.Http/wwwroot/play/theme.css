@@ -124,6 +124,10 @@ textarea.rules-json { min-height: 12rem; resize: vertical; }
 pre.rules-json { max-height: 24rem; margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rules-packages { min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--border); }
 .rule-option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 8px; }
+.rule-option-group { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--border); }
+.rule-option { display: grid; gap: 4px; align-content: start; }
+.rule-option small, .rule-option-group small { color: var(--muted); }
+.rule-option button, .rule-option-group button { justify-self: start; }
 .rules-package-list { display: grid; gap: 6px; max-height: 14rem; overflow: auto; overflow-wrap: anywhere; }
 
 @media (max-width: 800px) {

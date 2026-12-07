@@ -18,6 +18,7 @@ const routes = {
         /^\/programs\/languages$/,
         /^\/players\/me\/program$/,
         /^\/rule-library$/,
+        /^\/rule-library\/plugins\/[^/]+$/,
         /^\/games\/[^/]+\/(?:rules|state|result|replay|orders\/[\da-f-]+)$/i,
         /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i,
         /^\/operations\/transfers$/
@@ -25,6 +26,7 @@ const routes = {
     POST: [
         /^\/local\/games(?:\/from-login)?$/,
         /^\/auth\/player-token$/,
+        /^\/rule-library\/describe$/,
         /^\/games\/[^/]+\/abort$/i,
         /^\/games\/[^/]+\/rules\/(?:lobby|\d+\/(?:confirm|start))$/,
         /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i,
