@@ -3,7 +3,6 @@ export const fleetPresets = Object.freeze({
     escort: Object.freeze(['fighter', 'fighter', 'tanker']),
     squadron: Object.freeze(['fighter', 'fighter', 'fighter'])
 });
-export const meteorDefaults = Object.freeze({ intervalSeconds: 4, speed: 5, maxActive: 6 });
 export const meteorPackage = 'meteors-v1';
 
 export function startingRules(player, rival, preset, meteors = false) {
@@ -14,8 +13,7 @@ export function startingRules(player, rival, preset, meteors = false) {
         'Programs.Automatic': true,
         'Fleet.Starting': { fleets: { [player]: [...fleet], [rival]: [...fleet] } }
     };
-    if (meteors) parameters['Battle.Meteors'] = { ...meteorDefaults };
-    return { parameters };
+    return meteors ? { parameters, plugins: [meteorPackage] } : { parameters };
 }
 
 export function proposalFleets(proposal) {

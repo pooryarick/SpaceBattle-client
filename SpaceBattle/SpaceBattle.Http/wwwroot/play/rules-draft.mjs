@@ -6,7 +6,23 @@ export const standardPackages = Object.freeze([
 
 const ruleFields = ['actions', 'parameters', 'plugins', 'availableActions'];
 const playbackPackage = 'battle-replay-v1';
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const ownValue = (object, key) => isObject(object) && Object.hasOwn(object, key) ? object[key] : undefined;
+
+export function setRuleValue(rules, path, value) {
+    function update(object, index) {
+        const key = path[index];
+        const current = ownValue(object, key);
+        const leaf = index === path.length - 1;
+        if (value === undefined && current === undefined) return object;
+        const next = leaf ? value : update(current, index + 1);
+        const copy = { ...(isObject(object) ? object : {}) };
+        if (next === undefined || (!leaf && isObject(next) && Object.keys(next).length === 0)) delete copy[key];
+        else return { ...copy, [key]: next };
+        return copy;
+    }
+    return { ...rules, parameters: update(rules.parameters, 0) };
+}
 
 function requireNames(value, field) {
     if (!Array.isArray(value) || value.some(name => typeof name !== 'string' || !name.trim()))

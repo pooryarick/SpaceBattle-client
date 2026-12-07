@@ -110,18 +110,12 @@
                                     </select>
                                 </label>
                                 <label class="checkbox"><input type="checkbox" id="lobby-meteors" name="meteors"> Метеориты</label>
-                                <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Редактировать JSON</label>
+                                <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Расширенные настройки и JSON</label>
                                 <div id="lobby-rules-editor" class="form-layout" hidden>
                                     <fieldset class="rules-packages">
                                         <legend>Параметры боя</legend>
-                                        <div class="form-layout">
-                                            <div id="lobby-ship-options" class="rule-option-grid"></div>
-                                            <label class="checkbox"><input type="checkbox" id="lobby-projectile-override"> Настроить снаряды</label>
-                                            <div id="lobby-projectile-options" class="rule-option-grid"></div>
-                                            <label class="checkbox"><input type="checkbox" id="lobby-limit-override"> Настроить лимиты боя</label>
-                                            <div id="lobby-limit-options" class="rule-option-grid"></div>
-                                            <div id="lobby-meteor-options" class="rule-option-grid" hidden></div>
-                                        </div>
+                                        <p id="lobby-schema-status" class="subtle" role="status"></p>
+                                        <div id="lobby-rule-fields" class="rule-option-grid"></div>
                                     </fieldset>
                                     <label for="lobby-json">JSON правил</label>
                                     <textarea id="lobby-json" class="rules-json" rows="12" spellcheck="false"

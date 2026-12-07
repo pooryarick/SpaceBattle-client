@@ -1,44 +1,7 @@
-import { fleetPresets, meteorDefaults, meteorPackage, proposalMeteors } from './lobby-rules.mjs';
-import { selectPackage } from './rules-draft.mjs';
+import { fleetPresets, meteorPackage, proposalMeteors } from './lobby-rules.mjs';
+import { isObject, ownValue, selectPackage, setRuleValue } from './rules-draft.mjs';
 
 const fleetKey = 'Fleet.Starting';
-const meteorKey = 'Battle.Meteors';
-
-const groups = [
-    { container: 'ship-options', fields: [['Ship.Speed', 'Скорость корабля за шаг', [0, 1, 2, 3, 5]]] },
-    {
-        container: 'projectile-options', toggle: 'projectile-override', key: 'Shooting.Projectile',
-        defaults: { speed: 2, damage: 1 },
-        fields: [['speed', 'Скорость снаряда за шаг', [0, 1, 2, 4, 8]], ['damage', 'Урон снаряда', [0, 1, 2, 3, 5]]]
-    },
-    {
-        container: 'limit-options', toggle: 'limit-override', key: 'Battle.Limits',
-        defaults: { battleSeconds: 600, projectileSeconds: 30 },
-        fields: [['battleSeconds', 'Время боя, с', [30, 60, 120, 300, 600]],
-            ['projectileSeconds', 'Время жизни снаряда, с', [5, 10, 15, 30, 60]]]
-    },
-    {
-        container: 'meteor-options', key: meteorKey, defaults: meteorDefaults,
-        fields: [['speed', 'Скорость метеоритов в секунду', [1, 2, 5, 10]],
-            ['intervalSeconds', 'Интервал появления, с', [1, 2, 4, 8]],
-            ['maxActive', 'Одновременных метеоритов', [1, 2, 4, 6]]]
-    }
-];
-
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-
-function setParameter(rules, key, value) {
-    const parameters = { ...rules.parameters };
-    if (value === undefined) delete parameters[key];
-    else parameters[key] = value;
-    return { ...rules, parameters };
-}
-
-export function setMeteors(rules, enabled) {
-    const updated = enabled || rules.plugins ? selectPackage(rules, meteorPackage, enabled) : rules;
-    const settings = enabled ? rules.parameters?.[meteorKey] ?? { ...meteorDefaults } : undefined;
-    return setParameter(updated, meteorKey, settings);
-}
 
 function selectedFleet(rules) {
     const fleets = rules.parameters?.[fleetKey]?.fleets;
@@ -49,68 +12,33 @@ function selectedFleet(rules) {
 }
 
 function setFleet(rules, preset, template) {
-    const current = rules.parameters?.[fleetKey];
-    const players = Object.keys(current?.fleets ?? {});
+    const players = Object.keys(rules.parameters?.[fleetKey]?.fleets ?? {});
     const fleets = players.length
         ? Object.fromEntries(players.map(player => [player, [...fleetPresets[preset]]]))
         : template(preset, false).parameters[fleetKey].fleets;
-    return setParameter(rules, fleetKey, { ...current, fleets });
+    return setRuleValue(rules, [fleetKey, 'fleets'], fleets);
 }
 
 export function createRuleOptions({ root, template, change }) {
     const byId = name => root.getElementById('lobby-' + name);
     const fleet = byId('fleet-preset');
     const meteors = byId('meteors');
-    const meteorOptions = byId('meteor-options');
+    const fields = createSchemaFields(root, byId('rule-fields'), change);
     let active = false;
     let simple;
 
     fleet.addEventListener('change', () => {
-        if (active && Object.hasOwn(fleetPresets, fleet.value)) change(rules => setFleet(rules, fleet.value, template));
+        if (active && !fleet.disabled && Object.hasOwn(fleetPresets, fleet.value))
+            change(rules => setFleet(rules, fleet.value, template));
     });
     meteors.addEventListener('change', () => {
-        if (active) change(rules => setMeteors(rules, meteors.checked));
-    });
-
-    function option(value, text) {
-        const element = root.createElement('option');
-        element.value = value;
-        element.textContent = text;
-        return element;
-    }
-
-    const controls = groups.map(group => {
-        const toggle = group.toggle && byId(group.toggle);
-        toggle?.addEventListener('change', () => change(rules =>
-            setParameter(rules, group.key, toggle.checked ? { ...group.defaults } : undefined)));
-        const fields = group.fields.map(([key, title, choices]) => {
-            const label = root.createElement('label');
-            label.textContent = title;
-            const select = root.createElement('select');
-            select.id = 'lobby-option-' + (group.key ?? key) + '-' + key;
-            const unset = option('', group.key ? 'По умолчанию' : 'Из настроек корабля');
-            unset.disabled = Boolean(group.key);
-            const custom = option('custom', 'Задано в JSON');
-            custom.disabled = true;
-            select.append(unset, ...choices.map(value => option(String(value), String(value))), custom);
-            select.addEventListener('change', () => change(rules => {
-                if (!group.key) return setParameter(rules, key, select.value === '' ? undefined : Number(select.value));
-                const current = rules.parameters?.[group.key];
-                return setParameter(rules, group.key, {
-                    ...group.defaults, ...(isObject(current) ? current : {}), [key]: Number(select.value)
-                });
-            }));
-            label.append(select);
-            return { key, choices, select, custom, label };
-        });
-        byId(group.container).replaceChildren(...fields.map(field => field.label));
-        return { ...group, toggle, fields };
+        if (active && !meteors.disabled) change(rules => selectPackage(rules, meteorPackage, meteors.checked));
     });
 
     return {
-        reset() { active = false; simple = undefined; },
+        reset() { active = false; simple = undefined; fields.render([], undefined, false); },
         template() { return template(simple?.preset, simple?.meteors); },
-        render({ editing, enabled, rules, meteorAvailable }) {
+        render({ editing, enabled, rules, metadata, meteorAvailable }) {
             if (editing && !active) simple = { preset: fleet.value, meteors: meteors.checked };
             if (!editing && active) {
                 fleet.value = simple.preset;
@@ -123,22 +51,120 @@ export function createRuleOptions({ root, template, change }) {
                 meteors.checked = proposalMeteors({ rules });
                 meteors.disabled ||= !meteorAvailable && !meteors.checked;
             }
-            meteorOptions.hidden = !meteors.checked;
-            for (const { key, toggle, fields } of controls) {
-                const parameters = rules?.parameters ?? {};
-                const present = Object.hasOwn(parameters, key);
-                const usable = enabled && Boolean(rules) && (key !== meteorKey || meteors.checked);
-                if (toggle) {
-                    toggle.checked = present;
-                    toggle.disabled = !usable;
-                }
-                for (const { key: field, choices, select, custom } of fields) {
-                    const value = (key ? parameters[key] : parameters)?.[field];
-                    select.disabled = !usable || (Boolean(toggle) && !present);
-                    select.value = value === undefined ? '' : choices.includes(value) ? String(value) : 'custom';
-                    custom.textContent = Number.isFinite(value) ? `Задано в JSON (${value})` : 'Задано в JSON';
-                }
+            fields.render(metadata, rules?.parameters, active && enabled && Boolean(rules));
+        }
+    };
+}
+
+function createSchemaFields(root, container, change) {
+    let previous;
+    let controls = [];
+    const write = (path, value) => change(rules => setRuleValue(rules, path, value));
+
+    function element(tag, text) {
+        const node = root.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function option(value, text) {
+        const node = element('option', text);
+        node.value = value;
+        return node;
+    }
+
+    function field(path, schema) {
+        const name = path.at(-1);
+        const title = (schema.label || name) + (schema.unit ? ` (${schema.unit})` : '');
+        const object = schema.type === 'object' && isObject(schema.fields);
+        const node = element(object ? 'fieldset' : 'div');
+        node.className = object ? 'rule-option-group' : 'rule-option';
+        const summary = element(object ? 'legend' : 'label', title);
+        const hint = element('small');
+        const clear = element('button', 'Сбросить');
+        clear.type = 'button';
+        clear.setAttribute('aria-label', `Сбросить поле «${title}»`);
+        clear.addEventListener('click', () => { if (!clear.disabled && !clear.hidden) write(path, undefined); });
+
+        if (object) {
+            const rows = element('div');
+            rows.className = 'rule-option-grid';
+            const children = Object.entries(schema.fields).filter(([, child]) => isObject(child))
+                .map(([key, child]) => namedField([...path, key], child));
+            rows.append(...children.map(child => child.node));
+            node.append(summary, hint, rows, clear);
+            return { node, render(value, fallback, enabled) {
+                const foreign = value !== undefined && !isObject(value);
+                hint.textContent = foreign ? `Значение в JSON (${value === null ? 'null' : 'другой тип'})` : schema.description ?? '';
+                clear.hidden = value === undefined;
+                clear.disabled = !enabled;
+                for (const child of children) child.render(ownValue(value, child.name),
+                    value === undefined ? ownValue(fallback, child.name) : undefined, enabled && !foreign);
+            } };
+        }
+
+        const choices = schema.type === 'boolean' ? [{ value: true, label: 'Да' }, { value: false, label: 'Нет' }]
+            : schema.type === 'enum' && Array.isArray(schema.choices) ? schema.choices.filter(choice => typeof choice?.value === 'string') : null;
+        const numeric = schema.type === 'integer';
+        if (!numeric && schema.type !== 'string' && !choices) {
+            node.append(element('span', title), element('small', 'Изменяется в JSON'));
+            return { node, render() {} };
+        }
+
+        const input = element(choices ? 'select' : 'input');
+        input.id = 'rule-value-' + encodeURIComponent(JSON.stringify(path));
+        input.dataset.rulePath = JSON.stringify(path);
+        input.title = path.join(' → ');
+        if (numeric) {
+            input.type = 'number';
+            input.step = '1';
+            if (Number.isInteger(schema.minimum)) input.min = String(schema.minimum);
+            if (Number.isInteger(schema.maximum)) input.max = String(schema.maximum);
+        } else if (!choices) input.type = 'text';
+        const unset = choices && option('', '');
+        if (choices) input.append(unset, ...choices.map((choice, index) => option(String(index), choice.label ?? choice.value)));
+        input.addEventListener(choices ? 'change' : 'input', () => {
+            if (input.disabled) return;
+            if (choices) write(path, input.value === '' ? undefined : choices[Number(input.value)].value);
+            else if (!numeric) write(path, input.value);
+            else if (!input.validity?.badInput) write(path, input.value === '' ? undefined : Number(input.value));
+        });
+        summary.append(input);
+        node.append(summary, hint, clear);
+        return { node, render(value, fallback, enabled) {
+            const defaultValue = fallback === undefined ? schema.defaultValue : fallback;
+            const choiceIndex = choices?.findIndex(choice => choice.value === value);
+            const displayable = choices ? choiceIndex >= 0 : typeof value === (numeric ? 'number' : 'string');
+            const defaultChoice = choices?.find(choice => choice.value === defaultValue);
+            if (choices) unset.textContent = value !== undefined && !displayable ? 'Задано в JSON'
+                : defaultChoice ? `По умолчанию · ${defaultChoice.label}` : 'Не задано';
+            else input.placeholder = value === undefined && defaultValue !== undefined ? String(defaultValue) : '';
+            const text = displayable ? String(choices ? choiceIndex : value) : '';
+            if (input.value !== text) input.value = text;
+            input.disabled = !enabled;
+            clear.hidden = value === undefined;
+            clear.disabled = !enabled;
+            hint.textContent = [
+                value !== undefined && !displayable ? `Значение в JSON (${value === null ? 'null' : 'другой формат'})` : '',
+                schema.required ? 'Обязательное поле.' : '', schema.description
+            ].filter(Boolean).join(' ');
+        } };
+    }
+
+    function namedField(path, schema) {
+        return { ...field(path, schema), name: path.at(-1) };
+    }
+
+    return {
+        render(metadata, parameters, enabled) {
+            if (previous !== metadata) {
+                previous = metadata;
+                controls = metadata.filter(rule => typeof rule?.name === 'string' && isObject(rule.schema))
+                    .map(rule => ({ ...namedField([rule.name], rule.schema), defaults: rule.defaults }));
+                container.replaceChildren(...controls.map(control => control.node));
             }
+            for (const control of controls)
+                control.render(ownValue(parameters, control.name), control.defaults, enabled);
         }
     };
 }

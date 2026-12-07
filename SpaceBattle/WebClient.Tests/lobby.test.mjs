@@ -24,7 +24,8 @@ test('the starting template uses plugin projectile defaults and can enable the m
     assert.equal(ordinary.parameters['Programs.Automatic'], true);
     assert.equal(Object.hasOwn(ordinary.parameters, 'objects.Projectile'), false);
     assert.equal(Object.hasOwn(ordinary.parameters, 'Shooting.Projectile'), false);
-    assert.deepEqual(withMeteors.parameters['Battle.Meteors'], { intervalSeconds: 4, speed: 5, maxActive: 6 });
+    assert.deepEqual(withMeteors.plugins, ['meteors-v1']);
+    assert.equal(Object.hasOwn(withMeteors.parameters, 'Battle.Meteors'), false);
     assert.equal(proposalMeteors({ rules: ordinary }), false);
     assert.equal(proposalMeteors({ rules: withMeteors }), true);
 });

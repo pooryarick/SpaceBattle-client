@@ -1,8 +1,10 @@
 import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules, withBattlePlayback } from './rules-draft.mjs';
-import { meteorPackage } from './lobby-rules.mjs';
-import { createRuleOptions, setMeteors } from './rule-options.mjs';
+import { meteorPackage, proposalMeteors } from './lobby-rules.mjs';
+import { createRuleOptions } from './rule-options.mjs';
 
 const print = rules => JSON.stringify(rules, null, 2);
+const noMetadata = Object.freeze([]);
+const partyKey = session => session && JSON.stringify([session.game, session.player]);
 
 export function createRulesEditor({ request, template, root = document }) {
     const byId = id => root.getElementById(id);
@@ -17,12 +19,19 @@ export function createRulesEditor({ request, template, root = document }) {
     const standard = byId('lobby-standard-packages');
     const list = byId('lobby-packages');
     const catalogStatus = byId('lobby-catalog-status');
+    const schemaStatus = byId('lobby-schema-status');
     let context = {};
     let catalog = [];
     let loading;
     let loaded = false;
     let templateDraft;
+    let initialized = false;
     let selection = new Map();
+    let metadata = noMetadata;
+    let schemaRequest;
+    let schemaKey;
+    let schemaPackages;
+    const drafts = new Map();
     const options = createRuleOptions({ root, template, change: updateDraft });
 
     function render() {
@@ -41,7 +50,8 @@ export function createRulesEditor({ request, template, root = document }) {
         } catch { /* Leave the draft editable and pause the controls that modify it. */ }
         const valid = Boolean(rules);
         const picked = rules?.plugins ?? [];
-        options.render({ editing: mode.checked, enabled, rules, meteorAvailable: !loaded || catalog.includes(meteorPackage) });
+        syncSchema(mode.checked && session ? rules : undefined);
+        options.render({ editing: mode.checked, enabled, rules, metadata, meteorAvailable: !loaded || catalog.includes(meteorPackage) });
         standard.disabled = !enabled || !catalog.length || !valid;
         const names = [...new Set([...catalog, ...picked])];
         if (names.length !== selection.size || names.some(name => !selection.has(name))) {
@@ -54,9 +64,9 @@ export function createRulesEditor({ request, template, root = document }) {
                 const text = root.createElement('span');
                 label.append(input, text);
                 selection.set(name, { input, text });
-                input.addEventListener('change', () => updateDraft(rules => name === meteorPackage
-                    ? setMeteors(rules, input.checked)
-                    : selectPackage(rules, name, input.checked)));
+                input.addEventListener('change', () => {
+                    if (!input.disabled) updateDraft(rules => selectPackage(rules, name, input.checked));
+                });
                 return label;
             }));
         }
@@ -69,6 +79,7 @@ export function createRulesEditor({ request, template, root = document }) {
     }
 
     function updateDraft(update) {
+        if (!mode.checked || !context.session || context.busy) return;
         change(() => update(parseRulesDraft(draft.value)));
     }
 
@@ -87,6 +98,58 @@ export function createRulesEditor({ request, template, root = document }) {
 
     function withStandardPackages(rules) {
         return standardPackages.every(name => catalog.includes(name)) ? standardRules(rules, catalog) : rules;
+    }
+
+    function cancelSchema() {
+        schemaRequest?.abort();
+        schemaRequest = undefined;
+        schemaKey = undefined;
+    }
+
+    function syncSchema(rules) {
+        if (!rules) {
+            if (schemaRequest) cancelSchema();
+            return;
+        }
+        const plugins = rules.plugins ?? [];
+        const data = { plugins, parameters: rules.parameters };
+        const key = JSON.stringify(data);
+        if (key === schemaKey) return;
+        cancelSchema();
+        schemaKey = key;
+        const packages = JSON.stringify(plugins);
+        if (schemaPackages !== packages) {
+            metadata = noMetadata;
+            schemaPackages = packages;
+        }
+        if (!plugins.length) {
+            schemaStatus.textContent = 'Выберите игровые пакеты, чтобы открыть их настройки.';
+            return;
+        }
+        const controller = new AbortController();
+        schemaRequest = controller;
+        if (metadata === noMetadata) schemaStatus.textContent = 'Загружаем параметры боя…';
+        receiveSchema(controller, data);
+    }
+
+    async function receiveSchema(controller, settings) {
+        try {
+            const { data } = await request('/rule-library/describe', { method: 'POST', data: settings,
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
+            if (schemaRequest !== controller) return;
+            if (!Array.isArray(data?.rules)) throw new Error('Сервер не вернул описание параметров.');
+            if (JSON.stringify(metadata) !== JSON.stringify(data.rules)) metadata = data.rules;
+            schemaStatus.textContent = metadata.some(rule => rule?.schema) ? '' : 'Параметры выбранных пакетов можно задать в JSON.';
+        } catch (error) {
+            if (schemaRequest !== controller) return;
+            metadata = noMetadata;
+            schemaStatus.textContent = `Форма недоступна. Правила можно править в JSON. ${error.message}`;
+        } finally {
+            if (schemaRequest === controller) {
+                schemaRequest = undefined;
+                render();
+            }
+        }
     }
 
     function loadCatalog() {
@@ -125,7 +188,8 @@ export function createRulesEditor({ request, template, root = document }) {
     }
 
     mode.addEventListener('change', () => {
-        if (mode.checked && !draft.value) {
+        if (mode.checked && !initialized) {
+            initialized = true;
             if (context.current) change(() => proposalDraft(context.current.rules));
             else {
                 try { draft.value = print(withStandardPackages(template())); }
@@ -144,7 +208,10 @@ export function createRulesEditor({ request, template, root = document }) {
     fromTemplate.addEventListener('click', () => change(() => withStandardPackages(options.template())));
     fromCurrent.addEventListener('click', () => change(() => proposalDraft(context.current.rules)));
     format.addEventListener('click', () => change(() => parseRulesDraft(draft.value)));
-    refresh.addEventListener('click', loadCatalog);
+    refresh.addEventListener('click', () => {
+        cancelSchema();
+        loadCatalog();
+    });
     standard.addEventListener('click', () => change(() => standardRules(parseRulesDraft(draft.value), catalog)));
 
     return {
@@ -152,9 +219,10 @@ export function createRulesEditor({ request, template, root = document }) {
         read() { return parseRulesDraft(draft.value); },
         async prepareProposal() {
             const session = context.session;
-            const rules = parseRulesDraft(draft.value);
+            const initial = parseRulesDraft(draft.value);
             if (!loaded) await loadCatalog();
-            if (context.session !== session) return rules;
+            if (context.session !== session) return initial;
+            const rules = parseRulesDraft(draft.value);
             const prepared = withBattlePlayback(rules, catalog);
             if (prepared !== rules) change(() => prepared);
             return prepared;
@@ -162,22 +230,32 @@ export function createRulesEditor({ request, template, root = document }) {
         async completeTemplate(rules) {
             if (!loaded) await loadCatalog();
             if (!catalog.includes('automatic-program-battle-v1')) return rules;
-            if (rules.parameters['Battle.Meteors'] && !catalog.includes('meteors-v1'))
+            if (proposalMeteors({ rules }) && !catalog.includes(meteorPackage))
                 throw new Error('Выберите плагин метеоритов в редакторе JSON или снимите флажок «Метеориты».');
             return standardRules(rules, catalog);
         },
         setContext(value) {
             if (context.session !== value.session) {
+                const previous = partyKey(context.session);
+                if (previous && initialized) drafts.set(previous, { text: draft.value, active: mode.checked });
+                const saved = drafts.get(partyKey(value.session));
                 loading?.controller.abort();
                 loading = null;
+                cancelSchema();
+                schemaPackages = undefined;
+                metadata = noMetadata;
                 loaded = false;
                 templateDraft = undefined;
                 catalog = [];
-                draft.value = '';
-                mode.checked = false;
+                initialized = Boolean(saved);
+                draft.value = saved?.text ?? '';
+                mode.checked = saved?.active ?? false;
                 options.reset();
                 feedback.textContent = '';
                 catalogStatus.textContent = '';
+                schemaStatus.textContent = '';
+                context = value;
+                if (mode.checked) loadCatalog();
             }
             context = value;
             render();
