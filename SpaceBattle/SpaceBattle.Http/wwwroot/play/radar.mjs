@@ -115,16 +115,12 @@ function paintItem(item, position, selected) {
 
 function paintProjectile() {
     ctx.beginPath();
-    ctx.moveTo(-20, 0);
-    ctx.lineTo(3, 0);
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = tone.shot;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(3, 0, 3, 0, Math.PI * 2);
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
     ctx.fillStyle = '#e9f8ff';
     ctx.fill();
+    ctx.strokeStyle = tone.shot;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 }
 
 function paintEffect(effect, reducedMotion) {
@@ -139,7 +135,6 @@ function paintEffect(effect, reducedMotion) {
         ctx.lineWidth = 3;
         ctx.stroke();
     } else {
-        ctx.rotate(-(effect.direction ?? 0) * Math.PI / 4);
         paintProjectile();
     }
     ctx.restore();
