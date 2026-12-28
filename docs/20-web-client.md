@@ -1,6 +1,6 @@
 # Веб-клиент SpaceBattle
 
-Клиент подключается к HTTP API сервера через `node server.mjs`. Создание лобби обслуживает серверный модуль `LocalGamesHost`. Для серверной записи боя нужен модуль `BattlePlaybackHost`, а в правилах партии — пакет `battle-replay-v1`. [Запуск сервера и подключение модулей](https://github.com/stwz13/SpaceBattle/blob/e12a62a6f3529af44c8415119c75a9ad4aeccdc5/docs/20-local-game-host.md)
+Клиент подключается к HTTP API сервера через `node server.mjs`. Создание лобби обслуживает серверный модуль `LocalGamesHost`. Для серверной записи боя нужен модуль `BattlePlaybackHost`, а в правилах партии — пакет `battle-replay-v1`. [Запуск сервера и подключение модулей](https://github.com/stwz13/SpaceBattle/blob/c41433d88a115b25a3514c998580c6d7a4ab97d7/docs/20-local-game-host.md)
 
 ## Редактор правил
 
