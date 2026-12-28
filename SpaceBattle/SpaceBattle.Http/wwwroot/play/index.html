@@ -10,7 +10,6 @@
     <script type="module" src="./session.mjs"></script>
     <script type="module" src="./lobby.mjs"></script>
     <script type="module" src="./radar.mjs"></script>
-    <script type="module" src="./live-battle.mjs"></script>
     <script type="module" src="./bots.mjs"></script>
     <script type="module" src="./replays.mjs"></script>
     <script type="module" src="./pilot-panel.mjs"></script>
@@ -24,8 +23,7 @@
                 <a href="#login" data-tab="login" aria-current="page">Аккаунт</a>
                 <a href="#bots" data-tab="bots" hidden>Программа</a>
                 <a href="#lobby" data-tab="lobby" hidden>Лобби</a>
-                <a href="#battle" data-tab="battle" hidden>Бой</a>
-                <a href="#replays" data-tab="replays" hidden>Повторы</a>
+                <a href="#replays" data-tab="replays">Повторы</a>
             </nav>
             <span id="connection" class="connection" data-tone="muted" role="status">Вход не выполнен</span>
         </div>
@@ -33,20 +31,33 @@
     <main id="main" tabindex="-1">
         <div id="announcements" class="announcements" aria-live="polite"></div>
         <section id="replays" data-page hidden>
-            <div class="section-title"><div><h1>Повторы боёв</h1><p>Записывайте снимки матча и переносите запись одним JSON-файлом.</p></div></div>
-            <section class="surface narrow">
-                <header class="surface-head"><h2>Последняя запись</h2></header>
-                <div class="panel-body form-layout">
-                    <p class="subtle" id="replay-summary">Записи ещё нет. Начните её на карте во время боя.</p>
-                    <div class="toolbar">
-                        <button id="replay-server" type="button" disabled>Открыть шаги партии</button>
-                        <button id="replay-open" class="primary" type="button" disabled>Смотреть на карте</button>
-                        <button id="replay-export" type="button" disabled>Скачать JSON</button>
+            <div class="section-title"><div><h1>Повторы боёв</h1><p>Откройте запись завершённой партии или загрузите сохранённый JSON.</p></div></div>
+            <div class="replay-library">
+                <section class="surface" id="replay-online" hidden>
+                    <header class="surface-head"><h2>Запись партии</h2></header>
+                    <div class="panel-body form-layout">
+                        <p class="subtle" id="replay-game"></p>
+                        <div class="toolbar"><button id="replay-server" class="primary" type="button">Загрузить запись</button></div>
                     </div>
-                    <label>Импорт записи <input id="replay-import" type="file" accept=".json,application/json"></label>
-                    <output id="replay-note" aria-live="polite" class="feedback"></output>
-                </div>
-            </section>
+                </section>
+                <section class="surface">
+                    <header class="surface-head"><h2>Запись из файла</h2></header>
+                    <div class="panel-body form-layout">
+                        <label>Файл JSON <input id="replay-import" type="file" accept=".json,application/json"></label>
+                    </div>
+                </section>
+                <section class="surface" id="replay-loaded" hidden>
+                    <header class="surface-head"><h2>Загруженная запись</h2></header>
+                    <div class="panel-body form-layout">
+                        <p class="subtle" id="replay-summary"></p>
+                        <div class="toolbar">
+                            <button id="replay-open" class="primary" type="button">Смотреть на карте</button>
+                            <button id="replay-export" type="button">Скачать JSON</button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <output id="replay-note" aria-live="polite" class="feedback"></output>
         </section>
         <section id="bots" data-page hidden>
             <div class="section-title"><div><h1>Программа пилота</h1><p>Загрузите программу до старта. Во время боя сервер сам вызывает её и выполняет выданные приказы.</p></div></div>
@@ -74,10 +85,46 @@
             </div>
         </section>
         <section id="lobby" data-page hidden>
-            <div class="section-title"><div><h1>Лобби</h1><p id="lobby-meta">Войдите, чтобы подключиться к партии.</p></div></div>
-            <p id="lobby-next" class="next-step" role="status">Загружаем состояние лобби…</p>
+            <div class="section-title">
+                <div><h1>Лобби</h1><p id="lobby-meta"></p></div>
+                <div class="toolbar">
+                    <button id="lobby-new-game" type="button" aria-controls="lobby-create" aria-expanded="false" hidden>Новая партия</button>
+                    <button id="lobby-switch-game" type="button">Сменить партию</button>
+                </div>
+            </div>
+            <section class="surface narrow" id="lobby-create" aria-labelledby="create-title" hidden>
+                <header class="surface-head"><h2 id="create-title">Новая партия</h2></header>
+                <div class="panel-body">
+                    <form id="lobby-create-form" class="form-layout">
+                        <label>ID соперника
+                            <input name="opponent" placeholder="Например, p2" autocomplete="off" maxlength="150" required>
+                        </label>
+                        <p class="subtle">После создания в лобби появится ссылка для приглашения соперника.</p>
+                        <div class="toolbar">
+                            <button id="lobby-create-submit" class="primary" type="submit">Создать партию</button>
+                            <button id="lobby-create-cancel" type="button">Отмена</button>
+                        </div>
+                    </form>
+                    <output id="lobby-create-feedback" class="feedback" aria-live="polite"></output>
+                </div>
+            </section>
+            <div class="next-step">
+                <p id="lobby-next" role="status">Загружаем состояние лобби…</p>
+                <div class="toolbar">
+                    <a id="lobby-program" class="button" href="#bots">Загрузить программу</a>
+                    <button id="lobby-replay" class="primary" type="button" hidden>Смотреть запись</button>
+                </div>
+            </div>
             <output class="feedback" id="lobby-message" aria-live="polite"></output>
             <div class="lobby-layout">
+                <section class="surface" id="invite" hidden>
+                    <header class="surface-head"><h2>Приглашение</h2></header>
+                    <div class="panel-body form-layout">
+                        <label>Ссылка на вход в партию <input id="invite-url" readonly></label>
+                        <div class="toolbar"><button id="invite-copy" type="button">Скопировать ссылку</button></div>
+                        <output id="invite-feedback" class="feedback" aria-live="polite"></output>
+                    </div>
+                </section>
                 <section class="surface" id="lobby-agreement" aria-labelledby="proposal-title" hidden>
                     <header class="surface-head"><h2 id="proposal-title">Согласование правил</h2><span id="revision" class="subtle"></span></header>
                     <div class="panel-body form-layout">
@@ -91,15 +138,14 @@
                         <div class="toolbar">
                             <button id="lobby-confirm" class="primary" type="button" hidden>Подтвердить правила</button>
                             <button id="lobby-start" class="primary" type="button" hidden>Начать бой</button>
-                            <a id="lobby-enter" class="button primary" href="#battle" hidden>Перейти к бою</a>
                         </div>
                     </div>
                 </section>
                 <section class="surface" id="lobby-setup" aria-labelledby="setup-title">
-                    <header class="surface-head"><h2 id="setup-title">Состав флота</h2></header>
+                    <header class="surface-head"><h2 id="setup-title">Настройка правил</h2></header>
                     <div class="panel-body">
                         <form id="lobby-form" class="form-layout" novalidate>
-                            <label id="lobby-opponent">ID второго пилота <input name="opponent" maxlength="150" required></label>
+                            <label>ID соперника <input name="opponent" maxlength="150" placeholder="Например, p2" required></label>
                             <div id="lobby-rules-fields" class="form-layout">
                                 <label>Состав флота
                                     <select id="lobby-fleet-preset" name="preset">
@@ -145,53 +191,57 @@
                             </div>
                             <div class="toolbar">
                                 <button class="primary" type="submit" id="lobby-propose" disabled>Предложить правила</button>
-                                <button type="button" id="lobby-new-game" hidden>Новая партия</button>
-                                <a class="button" href="#login" id="lobby-login">Войти</a>
-                                <button type="button" id="lobby-switch-game" hidden>Сменить партию</button>
                             </div>
                         </form>
                     </div>
                 </section>
-                <section class="surface" id="invite" hidden>
-                    <header class="surface-head"><h2>Приглашение</h2></header>
-                    <div class="panel-body form-layout">
-                        <label>Ссылка на вход в партию <input id="invite-url" readonly></label>
-                        <button id="invite-copy" type="button">Скопировать ссылку</button>
-                        <output id="invite-feedback" class="feedback" aria-live="polite"></output>
-                    </div>
-                </section>
             </div>
         </section>
-        <section id="login" data-page>
-            <div class="section-title"><div><h1 id="sign-in-title">Вход в партию</h1><p>Загрузите программу пилота и согласуйте правила боя в лобби.</p></div></div>
-            <section class="surface narrow">
-                <header class="surface-head"><h2>Подключение</h2></header>
-                <div class="panel-body">
-                    <form id="sign-in" class="form-layout">
-                        <label id="sign-in-game">ID партии <input name="game" autocomplete="off" placeholder="Например, duel" maxlength="150" required></label>
-                        <label id="sign-in-opponent" hidden>ID второго пилота <input name="opponent" autocomplete="off" placeholder="Например, p2" maxlength="150" required disabled></label>
-                        <label>Логин <input name="login" autocomplete="username" maxlength="150" required></label>
-                        <label>Пароль <input name="password" type="password" autocomplete="current-password" required></label>
-                        <div class="toolbar">
-                            <button id="sign-in-submit" class="primary" type="submit">Войти</button>
-                            <button id="sign-in-switch" type="button" hidden>Создать партию</button>
-                        </div>
-                    </form>
-                    <div id="signed-in" class="form-layout" hidden>
-                        <p id="pilot-session"></p>
-                        <div class="toolbar"><a class="button primary" href="#lobby">В лобби</a><button id="sign-out" type="button">Выйти</button></div>
-                    </div>
-                    <output id="session-message" class="feedback" aria-live="polite"></output>
+        <section id="login" class="access-layout" data-page>
+            <div class="access-intro">
+                <h1 id="sign-in-title">Вход в партию</h1>
+                <p id="sign-in-guide">Войдите под своей учётной записью, чтобы открыть лобби партии.</p>
+            </div>
+            <section class="surface access-card" aria-labelledby="sign-in-title">
+                <div class="access-modes" id="sign-in-modes" role="group" aria-label="Действие с партией" hidden>
+                    <button id="sign-in-join" type="button" aria-pressed="true">Войти в партию</button>
+                    <button id="sign-in-create" type="button" aria-pressed="false">Создать партию</button>
                 </div>
+                <form id="sign-in" class="form-layout">
+                    <label>Логин <input name="login" autocomplete="username" maxlength="150" required></label>
+                    <div class="password-field">
+                        <label for="sign-in-password">Пароль</label>
+                        <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required>
+                        <button id="sign-in-visibility" type="button" aria-controls="sign-in-password">Показать<span class="visually-hidden"> пароль</span></button>
+                    </div>
+                    <div id="sign-in-game" class="access-field">
+                        <label for="access-game">ID партии</label>
+                        <input id="access-game" name="game" autocomplete="off" placeholder="Например, duel" maxlength="150" aria-describedby="sign-in-game-hint" required>
+                        <span id="sign-in-game-hint" class="field-hint">Укажите ID, который вы получили от организатора.</span>
+                    </div>
+                    <div id="sign-in-opponent" class="access-field" hidden>
+                        <label for="access-opponent">ID соперника</label>
+                        <input id="access-opponent" name="opponent" autocomplete="off" placeholder="Например, p2" maxlength="150" aria-describedby="sign-in-opponent-hint" required disabled>
+                        <span id="sign-in-opponent-hint" class="field-hint">Укажите ID игрока на сервере. Ссылка-приглашение появится в новом лобби.</span>
+                    </div>
+                    <button id="sign-in-submit" class="primary" type="submit">Войти</button>
+                </form>
+                <div id="signed-in" class="form-layout" hidden>
+                    <dl class="account-details">
+                        <div><dt>Пилот</dt><dd id="pilot-session"></dd></div>
+                        <div><dt>Текущая партия</dt><dd id="account-game"></dd></div>
+                    </dl>
+                    <div class="toolbar"><a class="button primary" href="#lobby">В лобби</a><button id="sign-out" type="button">Выйти из аккаунта</button></div>
+                </div>
+                <output id="session-message" class="feedback" aria-live="polite"></output>
             </section>
         </section>
         <section id="battle" data-page hidden>
             <div class="section-title">
-                <div><h1>Наблюдение за боем</h1><p id="battle-caption">Тактическая карта</p></div>
-                <div class="toolbar" id="battle-toolbar"></div>
+                <div><h1>Запись боя</h1><p id="battle-caption"></p></div>
+                <div class="toolbar"><a href="#replays" class="button">К повторам</a></div>
             </div>
             <dl id="pilot-strip" class="pilot-strip" aria-label="Сводка боя" hidden>
-                <div><dt>Режим</dt><dd id="pilot-mode"></dd></div>
                 <div><dt>Свой флот</dt><dd id="pilot-allied"></dd></div>
                 <div><dt>Противник</dt><dd id="pilot-enemy"></dd></div>
                 <div><dt>Выбранный объект</dt><dd id="pilot-target"></dd></div>
@@ -201,7 +251,7 @@
                     <header class="surface-head"><h2 id="map-title">Тактическая карта</h2><div id="map-tools" class="toolbar"></div></header>
                     <div class="viewport" id="viewport">
                         <canvas id="battle-map" aria-label="Тактическая карта боя" role="img" tabindex="0"></canvas>
-                        <div id="arena-message" class="arena-message">Нет активного боя</div>
+                        <div id="arena-message" class="arena-message">В этом кадре нет объектов</div>
                     </div>
                     <footer class="map-footer" id="map-footer">
                         <span class="legend-item friendly">Свой флот</span><span class="legend-item hostile">Противник</span>
@@ -224,17 +274,13 @@
                 <aside class="side-layout" id="battle-panels" aria-label="Флоты и состояние боя">
                     <section class="surface">
                         <header class="surface-head"><h2>Флот</h2><span id="fleet-count" class="subtle"></span></header>
-                        <div class="panel-body" id="fleet-list"><p class="subtle">Корабли появятся после начала боя.</p></div>
+                        <div class="panel-body" id="fleet-list"><p class="subtle">В этом кадре нет кораблей.</p></div>
                     </section>
                     <section class="surface">
-                        <header class="surface-head"><h2>Ход боя</h2><span id="battle-delay" class="map-scale"></span></header>
+                        <header class="surface-head"><h2>О записи</h2></header>
                         <div class="panel-body form-layout">
-                            <p id="battle-status" role="status" class="subtle">Нет соединения с партией.</p>
+                            <p id="battle-status" class="subtle"></p>
                             <p id="battle-result" class="results" hidden></p>
-                            <div class="toolbar">
-                                <a href="#lobby" class="button" id="battle-to-lobby">В лобби</a>
-                                <a href="#replays" class="button primary" id="battle-to-replays" hidden>Открыть повторы</a>
-                            </div>
                         </div>
                     </section>
                 </aside>

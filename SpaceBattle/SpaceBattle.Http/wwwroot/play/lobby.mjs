@@ -5,19 +5,25 @@ import { lobbyStep } from './lobby-step.mjs';
 import { createRulesEditor } from './rules-editor.mjs';
 import { proposalDraft } from './rules-draft.mjs';
 import { callGame, chooseGame, enterCreatedGame, getSession, observeSession } from './session.mjs';
-import { byId, showPage, unlockBattle } from './shell.mjs';
+import { announce, byId } from './shell.mjs';
 
 const form = byId('lobby-form');
 const output = byId('lobby-message');
+const createPanel = byId('lobby-create');
+const createForm = byId('lobby-create-form');
+const createButton = byId('lobby-new-game');
+const createSubmit = byId('lobby-create-submit');
+const createCancel = byId('lobby-create-cancel');
+const createFeedback = byId('lobby-create-feedback');
 const path = session => gamePath(session.game) + '/rules';
 const directions = {
     loading: 'Загружаем состояние лобби…',
-    propose: 'Укажите ID соперника и предложите правила боя.',
+    propose: 'Загрузите программу и предложите правила боя.',
     confirm: 'Проверьте состав флота и подтвердите предложенные правила.',
     wait: 'Вы подтвердили правила. Ждём второго игрока.',
     start: 'Оба игрока согласились. Бой можно начать, когда загружены обе программы.',
-    battle: 'Бой начался. Перейдите к карте, чтобы наблюдать за программами игроков.',
-    finished: 'Бой завершён. Откройте итог или выберите другую партию.'
+    battle: 'Сервер проводит бой. Запись станет доступна после завершения.',
+    finished: 'Бой завершён. Можно посмотреть запись.'
 };
 let current = null;
 let lobbyStatus = 'unknown';
@@ -33,9 +39,18 @@ function rulesFromForm(preset = form.elements.preset.value, meteors = form.eleme
         preset, meteors);
 }
 
-function feedback(text, error = false) {
-    output.textContent = text;
-    output.dataset.error = String(error);
+function feedback(text, error = false, target = output) {
+    target.textContent = text;
+    target.dataset.error = String(error);
+}
+
+function openCreate(open) {
+    createPanel.hidden = !open;
+    createButton.setAttribute('aria-expanded', String(open));
+    if (!open) {
+        createForm.reset();
+        feedback('', false, createFeedback);
+    }
 }
 
 function render() {
@@ -46,16 +61,12 @@ function render() {
     const instruction = byId('lobby-next');
     const direction = directions[step];
     if (instruction.textContent !== direction) instruction.textContent = direction;
-    if (started) unlockBattle(finished);
-    byId('lobby-meta').textContent = session ? `Партия ${session.game} · ${session.player}` : 'Войдите, чтобы подключиться к партии.';
-    byId('lobby-login').hidden = Boolean(session);
-    byId('lobby-switch-game').hidden = !session;
-    const newGame = byId('lobby-new-game');
-    newGame.hidden = !canCreateGame;
-    newGame.disabled = busy;
-    byId('setup-title').textContent = started ? 'Другая партия' : 'Настройка правил';
-    byId('lobby-opponent').hidden = started && !canCreateGame;
-    byId('lobby-rules-fields').hidden = started;
+    byId('lobby-meta').textContent = session ? `Партия ${session.game} · пилот ${session.player}` : '';
+    createButton.hidden = !canCreateGame;
+    createButton.disabled = createSubmit.disabled = createCancel.disabled = busy;
+    byId('lobby-program').hidden = started;
+    byId('lobby-replay').hidden = !finished;
+    byId('lobby-setup').hidden = started;
     const propose = byId('lobby-propose');
     propose.hidden = started;
     propose.disabled = !session || step === 'loading' || started || busy;
@@ -65,7 +76,7 @@ function render() {
     const fleets = proposalFleets(current);
     const players = fleets.length ? fleets : confirmed.map(player => [player, []]);
     editor.setContext({ session, current, busy: busy || started });
-    byId('lobby-agreement').hidden = !current && !started;
+    byId('lobby-agreement').hidden = !current || started;
     const proposal = byId('proposal-rules');
     proposal.hidden = !current;
     if (!current) proposal.open = false;
@@ -82,9 +93,6 @@ function render() {
     const start = byId('lobby-start');
     start.hidden = step !== 'start';
     start.disabled = busy || start.hidden;
-    const enter = byId('lobby-enter');
-    enter.hidden = !started;
-    enter.textContent = finished ? 'Посмотреть итог боя' : 'Перейти к бою';
     byId('participants').replaceChildren(...players.map(([player, ships]) => {
         const row = document.createElement('li');
         const name = document.createElement('strong');
@@ -102,7 +110,7 @@ async function refresh(manual = false) {
     clearTimeout(timer);
     pending?.abort();
     const session = getSession();
-    if (!session || !visible || ['archived', 'finished'].includes(lobbyStatus) || (busy && !manual)) return;
+    if (!session || !visible || lobbyStatus === 'finished' || (busy && !manual)) return;
     const handle = new AbortController();
     pending = handle;
     try {
@@ -119,7 +127,7 @@ async function refresh(manual = false) {
         if (pending === handle) {
             pending = null;
             render();
-            if (visible && getSession() === session && !['archived', 'finished'].includes(lobbyStatus)) timer = setTimeout(refresh, 1400);
+            if (visible && getSession() === session && lobbyStatus !== 'finished') timer = setTimeout(refresh, 1400);
         }
     }
 }
@@ -131,13 +139,17 @@ async function update(operation, success = '', { newGame = false } = {}) {
     busy = true;
     pending?.abort();
     pending = null;
-    feedback('Сохраняю…');
+    const target = newGame ? createFeedback : output;
+    feedback(newGame ? 'Создаём партию…' : 'Сохраняем…', false, target);
     render();
     try {
         const next = await operation(session);
-        if (getSession() === (next ?? session)) feedback(success);
+        if (getSession() === (next ?? session)) {
+            if (newGame) announce(success);
+            else feedback(success);
+        }
     } catch (error) {
-        if (getSession() === session) feedback(error.message, true);
+        if (getSession() === session) feedback(error.message, true, target);
     } finally {
         busy = false;
         await refresh(true);
@@ -149,10 +161,13 @@ form.addEventListener('submit', event => {
     event.preventDefault();
     const opponent = form.elements.opponent.value.trim();
     update(async session => {
+        if ((!editor.active || lobbyStatus === 'missing') && (!opponent || opponent === session.player)) {
+            form.elements.opponent.focus();
+            throw new Error('Укажите ID другого пилота.');
+        }
         const rules = editor.active ? await editor.prepareProposal() : await editor.completeTemplate(rulesFromForm());
         if (getSession() !== session) return;
         if (lobbyStatus === 'missing') {
-            if (!opponent || opponent === session.player) throw new Error('Укажите ID другого пилота.');
             await callGame(path(session) + '/lobby', { method: 'POST', data: [session.player, opponent] });
             if (getSession() !== session) return;
             lobbyStatus = 'room';
@@ -161,11 +176,26 @@ form.addEventListener('submit', event => {
     });
 });
 
-byId('lobby-new-game').addEventListener('click', () => {
-    const opponent = form.elements.opponent.value.trim();
+createButton.addEventListener('click', () => {
+    if (!createPanel.hidden) {
+        openCreate(false);
+        return;
+    }
+    openCreate(true);
+    createForm.elements.opponent.focus();
+});
+
+createCancel.addEventListener('click', () => {
+    openCreate(false);
+    createButton.focus();
+});
+
+createForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const opponent = createForm.elements.opponent.value.trim();
     if (!opponent || opponent === getSession()?.player) {
-        feedback('Укажите ID второго пилота.', true);
-        form.elements.opponent.focus();
+        feedback('Укажите ID другого пилота.', true, createFeedback);
+        createForm.elements.opponent.focus();
         return;
     }
 
@@ -173,7 +203,7 @@ byId('lobby-new-game').addEventListener('click', () => {
         const { data } = await callGame('/local/games', { method: 'POST', data: { opponent } });
         if (getSession() !== session) return;
         return enterCreatedGame(data.gameId, data.accessToken, opponent);
-    }, 'Партия создана. Отправьте приглашение второму пилоту и предложите флот.', { newGame: true });
+    }, 'Партия создана. Отправьте сопернику ссылку из раздела «Приглашение».', { newGame: true });
 });
 
 byId('lobby-confirm').addEventListener('click', () => {
@@ -194,8 +224,7 @@ byId('lobby-start').addEventListener('click', () => {
     update(async session => {
         await callGame(`${path(session)}/${revision}/start`, { method: 'POST' });
         if (getSession() !== session) return;
-        unlockBattle();
-        showPage('battle');
+        lobbyStatus = 'running';
     });
 });
 
@@ -213,6 +242,7 @@ observeSession(session => {
     current = null;
     lobbyStatus = 'unknown';
     canCreateGame = false;
+    openCreate(false);
     form.reset();
     form.elements.opponent.value = session?.invitedOpponent ?? '';
     feedback('');

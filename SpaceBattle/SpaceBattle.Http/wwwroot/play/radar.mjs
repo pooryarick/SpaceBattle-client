@@ -1,12 +1,10 @@
 import { RadarCamera, closestItem, displayedPosition } from './radar-model.mjs';
-import { BattleEffects } from './battle-effects.mjs';
 import { getSelection, observeBattle, observeSelection, selectUnit } from './battle-state.mjs';
 import { byId } from './shell.mjs';
 
 const canvas = byId('battle-map');
 const ctx = canvas.getContext('2d');
 const camera = new RadarCamera();
-const effects = new BattleEffects();
 const roster = byId('fleet-list');
 const tone = { allied: '#56e8c4', rival: '#ffbf76', asteroid: '#91a2ba', shot: '#82b9ff' };
 let width = 0, height = 0;
@@ -123,23 +121,6 @@ function paintProjectile() {
     ctx.stroke();
 }
 
-function paintEffect(effect, reducedMotion) {
-    ctx.save();
-    ctx.translate(...screen(...effect.position));
-    const progress = reducedMotion ? 0 : effect.fraction;
-    ctx.globalAlpha = (1 - effect.fraction) * .9;
-    if (effect.kind === 'impact') {
-        ctx.beginPath();
-        ctx.arc(0, 0, 13 + progress * 21, 0, Math.PI * 2);
-        ctx.strokeStyle = tone.rival;
-        ctx.lineWidth = 3;
-        ctx.stroke();
-    } else {
-        paintProjectile();
-    }
-    ctx.restore();
-}
-
 function paint(now) {
     animation = 0;
     if (!width || !height) return;
@@ -155,9 +136,7 @@ function paint(now) {
     for (const item of frame.items) {
         if (item.kind === 'Projectile') paintItem(item, displayedPosition(item, previous.get(item.id), fraction), false);
     }
-    const active = effects.active(now);
-    for (const effect of active) paintEffect(effect, reducedMotion);
-    if (fraction < 1 || active.length) redraw();
+    if (fraction < 1) redraw();
 }
 
 function redraw() {
@@ -171,7 +150,7 @@ function renderRoster() {
     rosterKey = key;
     byId('fleet-count').textContent = units.length ? String(units.length) : '';
     if (!units.length) {
-        roster.textContent = 'Корабли появятся после начала боя.';
+        roster.textContent = 'В этом кадре нет кораблей.';
         return;
     }
     const list = document.createElement('div');
@@ -252,15 +231,10 @@ observeBattle(next => {
     previous = new Map((usePrevious ? frame?.items ?? [] : []).map(item => [item.id, item]));
     const initial = !frame?.items.length || !usePrevious;
     sampleAt = performance.now();
-    if (!usePrevious || !next.frame) effects.reset();
-    else if (next.mode === 'live')
-        effects.observe(frame?.items ?? [], next.frame.items, sampleAt, next.recordedShots);
     frame = next.frame;
     view = next;
     poster.hidden = Boolean(frame?.items.length);
-    poster.textContent = frame?.archived ? 'Бой завершён. Корабли в архиве.'
-        : next.mode === 'live' ? 'Ожидание объектов партии' : 'Нет активного боя';
-    byId('battle-caption').textContent = next.game ? `Партия ${next.game}` : 'Тактическая карта';
+    byId('battle-caption').textContent = next.game ? `Партия ${next.game}` : '';
     if (initial && frame?.items.length) fit();
     renderRoster();
     redraw();

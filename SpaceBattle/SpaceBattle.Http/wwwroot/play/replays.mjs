@@ -1,65 +1,40 @@
-import { getBattle, observeBattle, publishBattle } from './battle-state.mjs';
+import { publishBattle } from './battle-state.mjs';
 import { gamePath } from './api.mjs';
-import { importReplay, replayDelay, replayLimit, replayTime, ReplayCapture, serverReplay } from './replay-model.mjs';
-import { battlePlaybackError } from './observation.mjs';
+import { importReplay, replayDelay, replayLimit, replayTime, serverReplay } from './replay-model.mjs';
+import { battleOutcome, battlePlaybackError } from './observation.mjs';
 import { callGame, getSession, observeSession } from './session.mjs';
-import { byId, showPage } from './shell.mjs';
+import { byId, setReplayOpen, showPage } from './shell.mjs';
 
-const button = document.createElement('button');
-button.type = 'button';
-button.id = 'record-match';
-button.textContent = 'Записать бой';
-button.disabled = true;
-byId('battle-toolbar').append(button);
 const note = byId('replay-note');
 const seek = byId('replay-seek');
 const play = byId('replay-play');
 const previous = byId('replay-previous');
 const next = byId('replay-next');
 const load = byId('replay-server');
-let capture = null, replay = null, timer, index = 0, running = false;
+const fileInput = byId('replay-import');
+let replay = null;
+let loading = null;
+let sourceSession = null;
+let timer;
+let index = 0;
+let running = false;
 
-function updateReplayInfo() {
-    const count = replay?.frames.length ?? 0;
-    byId('replay-open').disabled = byId('replay-export').disabled = !count;
-    byId('replay-summary').textContent = count
-        ? `${replay.game} · ${replay.frames[0].step ? 'Шаги сервера' : 'Снимки браузера'} · ${count} кадр. · ${replayTime(replay.frames.at(-1).at)}`
-        : 'Записи ещё нет. Начните её на карте во время боя.';
+function feedback(text, error = false) {
+    note.textContent = text;
+    note.dataset.error = String(error);
 }
 
-function updateRecordButton(view) {
-    button.disabled = !capture && (view.mode !== 'live' || !view.frame?.items.length || view.frame.progress?.isFinished);
-    button.textContent = capture ? 'Остановить запись' : 'Записать бой';
-    button.setAttribute('aria-pressed', String(Boolean(capture)));
+function renderLibrary() {
+    const session = getSession();
+    byId('replay-online').hidden = !session;
+    byId('replay-game').textContent = session ? `Партия ${session.game}` : '';
+    load.disabled = fileInput.disabled = Boolean(loading);
+    load.textContent = loading?.controller ? 'Загружаем запись…' : 'Загрузить запись';
+    byId('replay-open').disabled = byId('replay-export').disabled = Boolean(loading);
+    byId('replay-loaded').hidden = !replay;
+    byId('replay-summary').textContent = replay
+        ? `${replay.game} · ${replay.frames.length} кадр. · ${replayTime(replay.frames.at(-1).at)}` : '';
 }
-
-function finish(message) {
-    if (capture?.replay.frames.length) replay = capture.replay;
-    capture = null;
-    note.textContent = message;
-    updateReplayInfo();
-    updateRecordButton(getBattle());
-}
-
-button.addEventListener('click', () => {
-    const view = getBattle();
-    if (capture) { finish('Запись завершена.'); return; }
-    if (view.mode !== 'live' || !view.frame?.items.length) return;
-    capture = new ReplayCapture(view.game, view.player);
-    if (!capture.capture(view.frame)) { finish('Размер боя превышает лимит записи.'); return; }
-    updateRecordButton(view);
-});
-observeBattle(view => {
-    if (capture) {
-        if (view.mode !== 'live' || view.game !== capture.replay.game || view.player !== capture.replay.player)
-            finish('Запись сохранена при выходе из боя.');
-        else if (!capture.capture(view.frame)) finish('Достигнут лимит кадров или размера записи.');
-        else if (view.frame?.progress?.isFinished) finish('Запись завершённого боя готова.');
-    }
-    byId('replay-transport').hidden = view.mode !== 'replay';
-    if (view.mode !== 'replay') pause();
-    updateRecordButton(view);
-});
 
 function showFrame(position, blend = 0) {
     index = Math.max(0, Math.min(position, replay.frames.length - 1));
@@ -70,14 +45,24 @@ function showFrame(position, blend = 0) {
     byId('replay-time').textContent = step
         ? `Шаг ${step} / ${replay.frames.at(-1).step}`
         : `Кадр ${index + 1} / ${replay.frames.length} · ${replayTime(at)}`;
-    publishBattle({ mode: 'replay', game: replay.game, player: replay.player, frame, blend,
-        frameSource: step ? 'server' : 'browser' });
+    const result = battleOutcome(frame, replay.player);
+    byId('battle-result').textContent = result ?? '';
+    byId('battle-result').hidden = !result;
+    publishBattle({ mode: 'replay', game: replay.game, player: replay.player, frame, blend });
 }
 
 function pause() {
     running = false;
     clearTimeout(timer);
     play.textContent = 'Воспроизвести';
+}
+
+function replaceReplay(nextReplay, session = null) {
+    pause();
+    replay = nextReplay;
+    sourceSession = session;
+    setReplayOpen(false);
+    publishBattle({ mode: 'idle', game: null, player: null, frame: null, blend: 0 });
 }
 
 function advance() {
@@ -93,33 +78,71 @@ function advance() {
 function open() {
     if (!replay) return;
     pause();
-    if (capture) finish('Запись сохранена перед просмотром.');
     seek.max = String(replay.frames.length - 1);
+    play.disabled = replay.frames.length < 2;
+    const firstStep = replay.frames[0].step;
+    byId('battle-status').textContent = firstStep > 1 ? 'Доступны последние шаги партии.'
+        : firstStep ? 'Пошаговая запись сервера.' : 'Запись из снимков браузера.';
     showFrame(0);
+    byId('replay-transport').hidden = false;
+    setReplayOpen(true);
     showPage('battle');
 }
 byId('replay-open').addEventListener('click', open);
-observeSession(session => { load.disabled = !session; });
-load.addEventListener('click', async () => {
-    const session = getSession();
-    if (!session) return;
-    load.disabled = true;
-    try {
-        const { data } = await callGame(gamePath(session.game) + '/replay');
-        if (session !== getSession()) return;
-        if (!data?.frames?.length) throw new Error('В записи пока нет кадров.');
-        if (capture) finish('Текущая запись завершена.');
-        replay = serverReplay(session.game, session.player, data.frames);
-        updateReplayInfo();
-        note.textContent = data.truncated ? 'Доступны последние шаги партии.' : '';
-        open();
-    } catch (error) {
-        if (session !== getSession()) return;
-        note.textContent = battlePlaybackError(error, 'Серверная запись для этой партии недоступна.');
-        if (error.status === 404 && replay?.game === session.game) open();
-    } finally {
-        if (session === getSession()) load.disabled = false;
+
+observeSession(session => {
+    if (loading?.controller) {
+        loading.controller.abort();
+        loading = null;
     }
+    if (sourceSession && sourceSession !== session) {
+        replaceReplay(null);
+    }
+    feedback('');
+    renderLibrary();
+});
+
+async function loadServerReplay() {
+    const session = getSession();
+    if (!session || loading) return;
+    const job = { controller: new AbortController() };
+    const signal = AbortSignal.any([job.controller.signal, AbortSignal.timeout(12_000)]);
+    loading = job;
+    renderLibrary();
+    feedback('Проверяем, завершилась ли партия…');
+    let finished = false;
+    try {
+        const path = gamePath(session.game);
+        const { data: result } = await callGame(path + '/result', { signal });
+        if (session !== getSession()) return;
+        if (!result?.isFinished) throw new Error('Партия ещё не завершена. Запись можно открыть после боя.');
+        finished = true;
+        feedback('Загружаем запись…');
+        const { data } = await callGame(path + '/replay', { signal });
+        if (session !== getSession()) return;
+        if (!data?.frames?.length) throw new Error('В записи нет кадров.');
+        const viewingLibrary = location.hash === '#replays';
+        replaceReplay(serverReplay(session.game, session.player, data.frames), session);
+        feedback(data.truncated ? 'Доступны последние шаги партии.' : '');
+        if (viewingLibrary) open();
+    } catch (error) {
+        if (session !== getSession() || job.controller.signal.aborted) return;
+        const unavailable = finished ? 'На сервере нет записи этой партии. Сохранённый JSON можно открыть из файла.'
+            : 'Результат партии пока недоступен. Проверьте её статус в лобби.';
+        feedback(signal.aborted ? 'Сервер не ответил вовремя. Повторите попытку.'
+            : battlePlaybackError(error, unavailable), true);
+    } finally {
+        if (loading === job) {
+            loading = null;
+            renderLibrary();
+        }
+    }
+}
+
+load.addEventListener('click', loadServerReplay);
+byId('lobby-replay').addEventListener('click', () => {
+    showPage('replays');
+    loadServerReplay();
 });
 play.addEventListener('click', () => {
     if (running) { pause(); return; }
@@ -134,20 +157,22 @@ next.addEventListener('click', () => { pause(); showFrame(index + 1); });
 byId('replay-speed').addEventListener('change', () => { if (running) advance(); });
 document.addEventListener('play:navigation', event => { if (event.detail !== 'battle' && running) pause(); });
 
-byId('replay-import').addEventListener('change', async event => {
-    const input = event.target;
-    const file = input.files[0];
-    if (!file) return;
+fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file || loading) return;
+    loading = {};
+    renderLibrary();
+    feedback('');
     try {
         if (file.size > replayLimit) throw new Error('Максимальный размер записи 6 МиБ.');
-        if (capture) finish('Текущая запись завершена.');
-        replay = importReplay(await file.text());
-        updateReplayInfo();
-        note.textContent = 'Запись открыта.';
+        replaceReplay(importReplay(await file.text()));
+        if (location.hash === '#replays') open();
     } catch (error) {
-        note.textContent = error.message;
+        feedback(error.message, true);
     } finally {
-        input.value = '';
+        fileInput.value = '';
+        loading = null;
+        renderLibrary();
     }
 });
 

@@ -21,6 +21,7 @@
 body { margin: 0; color: var(--text); background: radial-gradient(ellipse at 18% -28%, #163859 0, var(--bg) 54%); }
 a { color: inherit; text-decoration: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .48; }
@@ -52,8 +53,8 @@ legend { color: var(--muted); padding-inline: 5px; }
 .nav a { display: inline-flex; align-items: center; min-height: 61px; padding: 0 2px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .nav a[aria-current] { border-color: var(--accent); color: var(--text); }
 .nav a:hover { color: var(--text); }
-.connection { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: var(--quiet); font-size: 12px; white-space: nowrap; }
-.connection::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.connection { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; min-width: 0; color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
+.connection::before { content: ""; flex: 0 0 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .connection[data-tone="good"] { color: var(--accent); }
 .connection[data-tone="warning"] { color: var(--amber); }
 .connection[data-tone="error"] { color: var(--risk); }
@@ -101,20 +102,49 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 .replay-track input { padding: 0; accent-color: var(--accent); }
 .replay-transport output { font: 12px var(--mono); color: var(--muted); }
 .replay-transport label:last-child { display: flex; align-items: center; }
-.pilot-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); gap: 8px; margin: 0 0 12px; }
+.pilot-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); gap: 8px; margin: 0 0 12px; }
 .pilot-strip div { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: #101c2d; padding: 8px 11px; }
 .pilot-strip dt { color: var(--quiet); font-size: 11px; }
 .pilot-strip dd { font: 13px/1.55 var(--mono); margin: 2px 0 0; overflow-wrap: anywhere; }
 #pilot-allied { color: var(--accent); }
 #pilot-enemy { color: var(--amber); }
 .narrow { max-width: 550px; }
+.access-layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); align-items: start;
+    gap: clamp(24px, 5vw, 72px); max-width: 980px; margin: clamp(22px, 8vh, 105px) auto 0;
+}
+.access-intro { padding-top: clamp(0px, 4vw, 50px); }
+.access-intro h1 { font-size: clamp(34px, 5vw, 58px); }
+.access-intro p { margin-top: 14px; max-width: 34ch; color: var(--muted); font-size: 16px; }
+.access-card { padding: clamp(16px, 3vw, 28px); background: linear-gradient(145deg, #142238, var(--panel) 64%); }
+.access-card .form-layout { gap: 16px; }
+.access-card input, .access-card button, .access-card .button { min-height: 44px; }
+.access-modes {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 20px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+}
+.access-modes button { border-color: transparent; background: transparent; color: var(--muted); }
+.access-modes button[aria-pressed="true"] { border-color: var(--border); background: var(--panel-raised); color: var(--accent); }
+.access-field { display: grid; gap: 6px; min-width: 0; }
+.field-hint { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.password-field label { grid-column: 1 / -1; }
+.account-details { display: grid; gap: 12px; margin: 0; }
+.account-details dd { margin: 0; overflow-wrap: anywhere; }
+.account-details dt { color: var(--muted); font-size: 13px; }
 .form-layout { display: grid; gap: 12px; }
 .form-layout .checkbox { display: flex; align-items: center; gap: 8px; }
 .checkbox input { width: auto; min-height: auto; }
 .feedback:not(:empty) { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; }
 .feedback[data-error="true"] { color: var(--risk); }
-.lobby-layout { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.next-step { margin: 0 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel-raised); }
+.lobby-layout, .replay-library { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+#lobby-create { margin-bottom: 14px; }
+#lobby-meta, #replay-game, #replay-summary, #battle-caption { overflow-wrap: anywhere; }
+.next-step {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    margin-bottom: 14px; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel-raised);
+}
+.next-step .toolbar:not(:has(> :not([hidden]))) { display: none; }
 #lobby-message:not(:empty) { margin: 0 0 14px; }
 .lobby-participants { padding: 0; margin: 0; list-style: none; }
 .lobby-participants li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
@@ -129,11 +159,14 @@ pre.rules-json { max-height: 24rem; margin-bottom: 0; white-space: pre-wrap; ove
 @media (max-width: 800px) {
     .workbench-layout { grid-template-columns: minmax(0, 1fr); }
     .battle-layout { grid-template-columns: minmax(0, 1fr); }
-    .lobby-layout { grid-template-columns: minmax(0, 1fr); }
+    .lobby-layout, .replay-library, .access-layout { grid-template-columns: minmax(0, 1fr); }
+    .access-layout { max-width: 480px; }
+    .access-intro { padding-top: 0; }
     .viewport { height: min(54vh, 570px); }
 }
 @media (max-width: 560px) {
     .pilot-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pilot-strip div:last-child { grid-column: 1 / -1; }
     .top-inner { flex-wrap: wrap; gap: 0 11px; padding-top: 9px; }
     .nav { order: 2; flex: 0 0 100%; overflow: auto; min-height: 38px; gap: 16px; }
     .nav a { min-height: 38px; }
