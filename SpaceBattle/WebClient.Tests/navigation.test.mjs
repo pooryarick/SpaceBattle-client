@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-test('links and direct addresses follow login, lobby, live battle, then results', async () => {
+test('only an open recording can show the map, including for visitors without a session', async () => {
     const ids = ['login', 'bots', 'lobby', 'battle', 'replays'];
     const pages = ids.map(id => ({ id }));
-    const tabs = ids.map(tab => ({
+    const tabs = ids.filter(tab => tab !== 'battle').map(tab => ({
         dataset: { tab },
         setAttribute(name, value) { this[name] = value; },
         removeAttribute(name) { delete this[name]; }
@@ -14,10 +14,11 @@ test('links and direct addresses follow login, lobby, live battle, then results'
     globalThis.history = { replaceState: (_, __, hash) => { location.hash = hash; } };
     globalThis.window = new EventTarget();
     globalThis.document = {
+        getElementById: () => null,
         querySelectorAll: selector => selector === '[data-page]' ? pages : tabs,
         dispatchEvent: event => visited.push(event.detail)
     };
-    const { resetNavigation, unlockBattle } = await import('../SpaceBattle.Http/wwwroot/play/shell.mjs');
+    const { resetNavigation, setReplayOpen } = await import('../SpaceBattle.Http/wwwroot/play/shell.mjs');
     const open = page => {
         location.hash = '#' + page;
         window.dispatchEvent(new Event('hashchange'));
@@ -25,33 +26,32 @@ test('links and direct addresses follow login, lobby, live battle, then results'
     const expect = (page, available) => {
         assert.deepEqual(pages.filter(section => !section.hidden).map(section => section.id), [page]);
         assert.deepEqual(tabs.filter(tab => !tab.hidden).map(tab => tab.dataset.tab), available);
-        assert.equal(tabs.find(tab => tab['aria-current'] === 'page').dataset.tab, page);
+        assert.equal(tabs.find(tab => tab['aria-current'] === 'page').dataset.tab, page === 'battle' ? 'replays' : page);
     };
-    expect('login', ['login']);
-    assert.equal(location.hash, '#login');
-    unlockBattle(true);
-    expect('login', ['login']);
+    const guest = ['login', 'replays'];
+    const pilot = ['login', 'bots', 'lobby', 'replays'];
+    expect('replays', guest);
+    assert.equal(location.hash, '#replays');
+    open('lobby');
+    expect('login', guest);
 
     resetNavigation(true);
-    open('replays');
-    expect('lobby', ['login', 'bots', 'lobby']);
-    assert.equal(location.hash, '#lobby');
-    unlockBattle();
     open('battle');
-    expect('battle', ['login', 'bots', 'lobby', 'battle', 'replays']);
+    expect('replays', pilot);
     open('bots');
-    expect('bots', ['login', 'bots', 'lobby', 'battle', 'replays']);
-    unlockBattle(true);
-    expect('bots', ['login', 'bots', 'lobby', 'battle', 'replays']);
-    open('replays');
-    expect('replays', ['login', 'bots', 'lobby', 'battle', 'replays']);
-    unlockBattle();
-    open('main');
-    expect('replays', ['login', 'bots', 'lobby', 'battle', 'replays']);
-
-    resetNavigation(true);
-    expect('lobby', ['login', 'bots', 'lobby']);
+    expect('bots', pilot);
+    open('battle');
+    expect('replays', pilot);
     resetNavigation(false);
-    expect('login', ['login']);
-    assert.deepEqual(visited, ['login', 'lobby', 'battle', 'bots', 'replays', 'lobby', 'login']);
+    expect('replays', guest);
+
+    setReplayOpen(true);
+    open('battle');
+    expect('battle', guest);
+    open('main');
+    expect('battle', guest);
+
+    setReplayOpen(false);
+    expect('replays', guest);
+    assert.deepEqual(visited, ['replays', 'login', 'replays', 'bots', 'replays', 'battle', 'replays']);
 });

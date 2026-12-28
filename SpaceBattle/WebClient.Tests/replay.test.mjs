@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { importReplay, replayDelay, replayTime, ReplayCapture, serverReplay } from '../SpaceBattle.Http/wwwroot/play/replay-model.mjs';
+import { importReplay, replayDelay, replayTime, serverReplay } from '../SpaceBattle.Http/wwwroot/play/replay-model.mjs';
 
-test('capture samples frames and retains the game-over frame', () => {
-    const record = new ReplayCapture('match', 'p1', 40);
+test('previously exported browser recordings still retain their timings and outcome', () => {
     const frame = { items: [], progress: { hasStarted: true, isFinished: false } };
-    assert.equal(record.capture(frame, 40), true);
-    assert.equal(record.capture(frame, 100), true);
-    assert.equal(record.capture({ ...frame, progress: { hasStarted: true, isFinished: true, winner: 'p1' } }, 110), true);
-    const opened = importReplay(JSON.stringify(record.replay));
+    const final = { ...frame, progress: { hasStarted: true, isFinished: true, winner: 'p1' } };
+    const opened = importReplay(JSON.stringify({ version: 1, game: 'match', player: 'p1', frames: [
+        { at: 0, frame }, { at: 70, frame: final }
+    ] }));
     assert.deepEqual(opened.frames.map(value => value.at), [0, 70]);
     assert.equal(opened.frames[1].frame.progress.winner, 'p1');
     assert.equal(replayTime(65_000), '1:05');

@@ -1,29 +1,21 @@
 export const byId = id => document.getElementById(id);
 
-const routes = {
-    login: ['login'],
-    lobby: ['login', 'bots', 'lobby'],
-    battle: ['login', 'bots', 'lobby', 'battle', 'replays'],
-    finished: ['login', 'bots', 'lobby', 'battle', 'replays']
-};
-let stage = 'login';
+let signedIn = false;
+let replayOpen = false;
 let visiblePage;
 
 export function announce(message) {
     byId('announcements').textContent = message;
 }
 
-export function resetNavigation(signedIn) {
-    stage = signedIn ? 'lobby' : 'login';
+export function resetNavigation(active) {
+    signedIn = active;
     showFromLocation();
 }
 
-export function unlockBattle(finished = false) {
-    if (stage === 'login' || stage === 'finished') return;
-    const next = finished ? 'finished' : 'battle';
-    if (next === stage) return;
-    stage = next;
-    showFromLocation();
+export function setReplayOpen(open) {
+    replayOpen = open;
+    if (!open) showFromLocation();
 }
 
 export function showPage(page, { replace = false } = {}) {
@@ -38,8 +30,10 @@ export function showPage(page, { replace = false } = {}) {
 }
 
 function accessiblePage(requested) {
-    if (routes[stage].includes(requested)) return requested;
-    return stage === 'finished' ? 'battle' : stage;
+    if (requested === 'battle') return replayOpen ? 'battle' : 'replays';
+    if (requested === 'replays' || requested === 'login') return requested;
+    if (signedIn && ['bots', 'lobby'].includes(requested)) return requested;
+    return signedIn ? 'lobby' : 'login';
 }
 
 function showFromLocation() {
@@ -49,11 +43,16 @@ function showFromLocation() {
         history.replaceState(null, '', '#' + page);
     for (const section of document.querySelectorAll('[data-page]')) section.hidden = section.id !== page;
     for (const tab of document.querySelectorAll('[data-tab]')) {
-        tab.hidden = !routes[stage].includes(tab.dataset.tab);
-        if (tab.dataset.tab === page) tab.setAttribute('aria-current', 'page');
+        tab.hidden = accessiblePage(tab.dataset.tab) !== tab.dataset.tab;
+        if (tab.dataset.tab === (page === 'battle' ? 'replays' : page)) tab.setAttribute('aria-current', 'page');
         else tab.removeAttribute('aria-current');
     }
     if (visiblePage === page) return;
+    const heading = visiblePage && requested !== 'main' && byId(page)?.querySelector('h1');
+    if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+    }
     visiblePage = page;
     document.dispatchEvent(new CustomEvent('play:navigation', { detail: page }));
 }

@@ -14,6 +14,5 @@ test('each pilot sees the next action for the rule version reported by the serve
     assert.equal(lobbyStep('room', agreed, 'p2'), 'start');
     assert.equal(lobbyStep('room', { ...agreed, hasStarted: true }, 'p1'), 'battle');
     assert.equal(lobbyStep('running', null, 'p1'), 'battle');
-    assert.equal(lobbyStep('archived', null, 'p1'), 'finished');
     assert.equal(lobbyStep('finished', null, 'p1'), 'finished');
 });

@@ -17,28 +17,6 @@ function cleanFrame(frame) {
     return clean;
 }
 
-export class ReplayCapture {
-    constructor(game, player, started = Date.now()) {
-        this.replay = { version: 1, game, player, frames: [] };
-        this.started = started;
-        this.bytes = 1024;
-    }
-
-    capture(frame, now = Date.now()) {
-        const at = Math.min(86_400_000, Math.max(0, now - this.started));
-        const frames = this.replay.frames;
-        if (!frame || (frames.length && at - frames.at(-1).at < 650 && !frame.progress?.isFinished)) return true;
-        if (frames.length >= maxFrames || frame.items.length > maxItems) return false;
-        if (frames.length && at <= frames.at(-1).at) return true;
-        const entry = { at, frame: cleanFrame(frame) };
-        const size = encoder.encode(JSON.stringify(entry)).length + 1;
-        if (this.bytes + size > replayLimit) return false;
-        frames.push(entry);
-        this.bytes += size;
-        return true;
-    }
-}
-
 export function importReplay(text) {
     if (encoder.encode(text).length > replayLimit) throw new Error('Максимальный размер записи 6 МиБ.');
     let replay;

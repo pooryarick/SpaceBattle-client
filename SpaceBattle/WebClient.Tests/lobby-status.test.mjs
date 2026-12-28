@@ -10,10 +10,10 @@ test('a removed lobby with an archived battle is recognized as finished', async 
         calls.push(path);
         assert.equal(options.signal, signal);
         if (path.endsWith('/rules')) throw new ApiError(404, 'Unknown lobby.');
-        return { data: { archived: true, progress: { isFinished: true }, items: [] } };
+        return { data: { hasStarted: true, isFinished: true, winner: 'p1' } };
     }, 'duel', { signal });
-    assert.deepEqual(result, { status: 'archived', proposal: null });
-    assert.deepEqual(calls, ['/games/duel/rules', '/games/duel/state']);
+    assert.deepEqual(result, { status: 'finished', proposal: null });
+    assert.deepEqual(calls, ['/games/duel/rules', '/games/duel/result']);
 });
 
 test('a new game stays available after both reads return 404', async () => {
@@ -21,7 +21,7 @@ test('a new game stays available after both reads return 404', async () => {
     assert.deepEqual(await readLobby(notFound, 'duel-2'), { status: 'missing', proposal: null });
 });
 
-test('polling an unopened known game skips the state endpoint', async () => {
+test('polling an unopened known game can skip the result endpoint', async () => {
     const calls = [];
     const result = await readLobby(async path => {
         calls.push(path);
@@ -31,12 +31,25 @@ test('polling an unopened known game skips the state endpoint', async () => {
     assert.deepEqual(calls, ['/games/duel-2/rules']);
 });
 
-test('a live lobby is read directly and access errors are propagated', async () => {
-    const proposal = { revision: 1, hasStarted: true };
+test('a lobby waiting to start only needs the rules and propagates access errors', async () => {
+    const proposal = { revision: 1, hasStarted: false };
     assert.deepEqual(await readLobby(async path => {
         assert.equal(path, '/games/duel/rules');
         return { data: proposal };
     }, 'duel'), { status: 'room', proposal });
     const forbidden = new ApiError(403, 'Forbidden.');
     await assert.rejects(readLobby(async () => { throw forbidden; }, 'duel'), error => error === forbidden);
+});
+
+test('a started lobby checks completion using only results', async () => {
+    const proposal = { revision: 1, hasStarted: true };
+    for (const isFinished of [false, true]) {
+        const calls = [];
+        const status = await readLobby(async path => {
+            calls.push(path);
+            return { data: path.endsWith('/rules') ? proposal : { hasStarted: true, isFinished } };
+        }, 'duel');
+        assert.deepEqual(status, { status: isFinished ? 'finished' : 'running', proposal });
+        assert.deepEqual(calls, ['/games/duel/rules', '/games/duel/result']);
+    }
 });
