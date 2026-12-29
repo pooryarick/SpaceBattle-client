@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="./theme.css">
     <script type="module" src="./shell.mjs"></script>
     <script type="module" src="./session.mjs"></script>
+    <script type="module" src="./matchmaking.mjs"></script>
     <script type="module" src="./lobby.mjs"></script>
     <script type="module" src="./radar.mjs"></script>
     <script type="module" src="./bots.mjs"></script>
@@ -199,13 +200,56 @@
         </section>
         <section id="login" class="access-layout" data-page>
             <div class="access-intro">
-                <h1 id="sign-in-title">Вход в партию</h1>
-                <p id="sign-in-guide">Войдите под своей учётной записью, чтобы открыть лобби партии.</p>
+                <h1 id="sign-in-title">Вход в аккаунт</h1>
+                <p id="sign-in-guide">Войдите, чтобы найти соперника для дуэли.</p>
             </div>
             <section class="surface access-card" aria-labelledby="sign-in-title">
+                <div id="account-access">
+                    <div class="access-modes" role="group" aria-label="Действие с аккаунтом">
+                        <button id="account-login-mode" type="button" aria-pressed="true">Войти</button>
+                        <button id="account-register-mode" type="button" aria-pressed="false">Регистрация</button>
+                    </div>
+                    <form id="account-form" class="form-layout">
+                        <div class="access-field">
+                            <label for="account-login">Логин</label>
+                            <input id="account-login" name="login" autocomplete="username" autocapitalize="off"
+                                   spellcheck="false" maxlength="32" aria-describedby="account-login-hint" required>
+                            <p id="account-login-hint" class="field-hint" hidden>От 3 до 32 латинских букв, цифр, дефисов или символов подчёркивания.</p>
+                        </div>
+                        <div class="password-field">
+                            <label for="account-password">Пароль</label>
+                            <input id="account-password" name="password" type="password" autocomplete="current-password"
+                                   maxlength="128" aria-describedby="account-password-hint" required>
+                            <button id="account-visibility" type="button" aria-controls="account-password">Показать<span class="visually-hidden"> пароль</span></button>
+                            <p id="account-password-hint" class="field-hint" hidden>От 15 до 128 символов.</p>
+                        </div>
+                        <button id="account-submit" class="primary" type="submit">Войти</button>
+                    </form>
+                    <div class="access-alternative"><button id="local-access-open" type="button">Войти по ID партии</button></div>
+                </div>
+                <div id="account-signed-in" class="form-layout" hidden>
+                    <dl class="account-details">
+                        <div><dt>Логин</dt><dd id="account-name"></dd></div>
+                        <div><dt>ID пилота</dt><dd id="account-player"></dd></div>
+                    </dl>
+                    <section class="queue-panel form-layout" aria-labelledby="queue-title">
+                        <h2 id="queue-title">Подбор соперника</h2>
+                        <p id="queue-status" role="status"></p>
+                        <div class="toolbar">
+                            <button id="queue-join" class="primary" type="button" hidden>Найти соперника</button>
+                            <button id="queue-leave" type="button" hidden>Отменить поиск</button>
+                            <button id="queue-resume" class="primary" type="button" hidden>Открыть лобби</button>
+                            <button id="queue-next" type="button" hidden>Искать новую партию</button>
+                            <button id="queue-retry" type="button" hidden>Повторить проверку</button>
+                        </div>
+                        <output id="queue-feedback" class="feedback" aria-live="polite"></output>
+                    </section>
+                    <div class="toolbar"><button id="account-sign-out" type="button">Выйти из аккаунта</button></div>
+                </div>
+                <div id="legacy-access" hidden>
                 <div class="access-modes" id="sign-in-modes" role="group" aria-label="Действие с партией" hidden>
                     <button id="sign-in-join" type="button" aria-pressed="true">Войти в партию</button>
-                    <button id="sign-in-create" type="button" aria-pressed="false">Создать партию</button>
+                    <button id="sign-in-create" type="button" aria-pressed="false">Создать локальную партию</button>
                 </div>
                 <form id="sign-in" class="form-layout">
                     <label>Логин <input name="login" autocomplete="username" maxlength="150" required></label>
@@ -232,6 +276,8 @@
                         <div><dt>Текущая партия</dt><dd id="account-game"></dd></div>
                     </dl>
                     <div class="toolbar"><a class="button primary" href="#lobby">В лобби</a><button id="sign-out" type="button">Выйти из аккаунта</button></div>
+                </div>
+                <div class="access-alternative"><button id="local-access-back" type="button">К входу в аккаунт</button></div>
                 </div>
                 <output id="session-message" class="feedback" aria-live="polite"></output>
             </section>

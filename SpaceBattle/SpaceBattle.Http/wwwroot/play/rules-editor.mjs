@@ -27,14 +27,14 @@ export function createRulesEditor({ request, template, root = document }) {
 
     function render() {
         const { session, current, busy } = context;
-        const enabled = Boolean(session) && !busy;
+        const enabled = Boolean(session) && !busy && !loading;
         panel.hidden = !mode.checked;
-        mode.disabled = !enabled;
+        mode.disabled = !session || busy;
         draft.readOnly = !enabled;
         fromTemplate.disabled = !enabled;
         fromCurrent.disabled = !enabled || !current;
         format.disabled = !enabled;
-        refresh.disabled = !enabled || Boolean(loading);
+        refresh.disabled = !enabled;
         let rules;
         try {
             rules = parseRulesDraft(draft.value);
@@ -152,8 +152,9 @@ export function createRulesEditor({ request, template, root = document }) {
         read() { return parseRulesDraft(draft.value); },
         async prepareProposal() {
             const session = context.session;
-            const rules = parseRulesDraft(draft.value);
+            const text = draft.value;
             if (!loaded) await loadCatalog();
+            const rules = parseRulesDraft(context.session === session ? draft.value : text);
             if (context.session !== session) return rules;
             const prepared = withBattlePlayback(rules, catalog);
             if (prepared !== rules) change(() => prepared);

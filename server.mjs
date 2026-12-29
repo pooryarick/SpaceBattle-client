@@ -12,8 +12,10 @@ const types = {
     js: 'text/javascript; charset=utf-8',
     mjs: 'text/javascript; charset=utf-8'
 };
+const matchmakingQueue = /^\/matchmaking\/queue$/;
 const routes = {
     GET: [
+        matchmakingQueue,
         /^\/local\/games(?:\/from-login)?$/,
         /^\/programs\/languages$/,
         /^\/players\/me\/program$/,
@@ -23,14 +25,16 @@ const routes = {
         /^\/operations\/transfers$/
     ],
     POST: [
+        matchmakingQueue,
         /^\/local\/games(?:\/from-login)?$/,
-        /^\/auth\/player-token$/,
+        /^\/auth\/(?:player-token|login|register)$/,
         /^\/games\/[^/]+\/abort$/i,
         /^\/games\/[^/]+\/rules\/(?:lobby|\d+\/(?:confirm|start))$/,
         /^\/dashboard\/lab\/runs(?:\/[\da-f-]+\/stop)?$/i,
         /^\/operations\/transfers$/
     ],
-    PUT: [/^\/games\/[^/]+\/rules$/, /^\/players\/me\/program\/[^/]+$/]
+    PUT: [/^\/games\/[^/]+\/rules$/, /^\/players\/me\/program\/[^/]+$/],
+    DELETE: [matchmakingQueue]
 };
 const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const requestHeaders = ['accept', 'authorization', 'content-type', 'content-length', 'x-spacebattle-lab'];

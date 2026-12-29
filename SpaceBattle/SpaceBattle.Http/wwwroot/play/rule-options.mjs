@@ -13,14 +13,14 @@ const groups = [
     },
     {
         container: 'limit-options', toggle: 'limit-override', key: 'Battle.Limits',
-        defaults: { battleSeconds: 600, projectileSeconds: 30 },
-        fields: [['battleSeconds', 'Время боя, с', [30, 60, 120, 300, 600]],
-            ['projectileSeconds', 'Время жизни снаряда, с', [5, 10, 15, 30, 60]]]
+        defaults: { battleRounds: 600, projectileRounds: 30 },
+        fields: [['battleRounds', 'Лимит раундов боя', [30, 60, 120, 300, 600]],
+            ['projectileRounds', 'Время жизни снаряда, раунды', [5, 10, 15, 30, 60]]]
     },
     {
         container: 'meteor-options', key: meteorKey, defaults: meteorDefaults,
-        fields: [['speed', 'Скорость метеоритов в секунду', [1, 2, 5, 10]],
-            ['intervalSeconds', 'Интервал появления, с', [1, 2, 4, 8]],
+        fields: [['speed', 'Скорость метеоритов за раунд', [1, 2, 5, 10]],
+            ['intervalRounds', 'Интервал появления, раунды', [1, 2, 4, 8]],
             ['maxActive', 'Одновременных метеоритов', [1, 2, 4, 6]]]
     }
 ];

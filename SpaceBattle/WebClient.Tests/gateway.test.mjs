@@ -157,3 +157,41 @@ test('operator transfer goes to the generic operations API with the bearer token
         ['POST', '/engine/operations/transfers', auth.Authorization, body]
     ]);
 });
+
+test('account credentials and authenticated queue operations reach the current server routes', async t => {
+    const calls = [];
+    const backend = await listen(t, http.createServer(async (request, response) => {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        calls.push([request.method, request.url, request.headers.authorization, Buffer.concat(chunks).toString()]);
+        response.writeHead(request.method === 'DELETE' ? 204 : 200).end();
+    }));
+    const client = await listen(t, createClientServer(backend + '/server/'));
+    const credentials = JSON.stringify({ login: 'pilot-one', password: 'a test account passphrase' });
+    for (const action of ['register', 'login']) {
+        const response = await fetch(client + '/auth/' + action, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: credentials
+        });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+    }
+
+    const headers = { Authorization: 'Bearer opaque-account-token' };
+    for (const method of ['GET', 'POST', 'DELETE']) {
+        const response = await fetch(client + '/matchmaking/queue', { method, headers });
+        assert.equal(response.status, method === 'DELETE' ? 204 : 200);
+    }
+    const crossOrigin = await fetch(client + '/matchmaking/queue', {
+        method: 'DELETE', headers: { ...headers, Origin: 'https://other.test' }
+    });
+    assert.equal(crossOrigin.status, 403);
+    const unsupported = await fetch(client + '/matchmaking/queue/admin', { method: 'DELETE', headers });
+    assert.equal(unsupported.status, 404);
+    assert.deepEqual(calls, [
+        ['POST', '/server/auth/register', undefined, credentials],
+        ['POST', '/server/auth/login', undefined, credentials],
+        ['GET', '/server/matchmaking/queue', headers.Authorization, ''],
+        ['POST', '/server/matchmaking/queue', headers.Authorization, ''],
+        ['DELETE', '/server/matchmaking/queue', headers.Authorization, '']
+    ]);
+});

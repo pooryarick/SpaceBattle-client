@@ -116,6 +116,7 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 .access-intro { padding-top: clamp(0px, 4vw, 50px); }
 .access-intro h1 { font-size: clamp(34px, 5vw, 58px); }
 .access-intro p { margin-top: 14px; max-width: 34ch; color: var(--muted); font-size: 16px; }
+.access-intro p:empty { display: none; }
 .access-card { padding: clamp(16px, 3vw, 28px); background: linear-gradient(145deg, #142238, var(--panel) 64%); }
 .access-card .form-layout { gap: 16px; }
 .access-card input, .access-card button, .access-card .button { min-height: 44px; }
@@ -126,9 +127,14 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 .access-modes button { border-color: transparent; background: transparent; color: var(--muted); }
 .access-modes button[aria-pressed="true"] { border-color: var(--border); background: var(--panel-raised); color: var(--accent); }
 .access-field { display: grid; gap: 6px; min-width: 0; }
+.access-alternative { padding-top: 16px; }
+.queue-panel { padding: 14px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); }
+.queue-panel h2 { font-size: 15px; }
+.queue-panel p { color: var(--muted); overflow-wrap: anywhere; }
+.queue-panel .feedback:not(:empty) { margin-top: 0; }
 .field-hint { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .password-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
-.password-field label { grid-column: 1 / -1; }
+.password-field label, .password-field .field-hint { grid-column: 1 / -1; }
 .account-details { display: grid; gap: 12px; margin: 0; }
 .account-details dd { margin: 0; overflow-wrap: anywhere; }
 .account-details dt { color: var(--muted); font-size: 13px; }

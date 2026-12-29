@@ -33,8 +33,9 @@ byId('invite-copy').addEventListener('click', async () => {
     }
 });
 observeSession(session => {
-    byId('invite').hidden = !session;
-    byId('invite-url').value = session ? invitation(location.href, session.game) : '';
+    const canInvite = session && !session.matched;
+    byId('invite').hidden = !canInvite;
+    byId('invite-url').value = canInvite ? invitation(location.href, session.game) : '';
     setText('invite-feedback', '');
 });
 observeBattle(render);

@@ -3,7 +3,7 @@ export const fleetPresets = Object.freeze({
     escort: Object.freeze(['fighter', 'fighter', 'tanker']),
     squadron: Object.freeze(['fighter', 'fighter', 'fighter'])
 });
-export const meteorDefaults = Object.freeze({ intervalSeconds: 4, speed: 5, maxActive: 6 });
+export const meteorDefaults = Object.freeze({ intervalRounds: 2, speed: 2, maxActive: 2 });
 export const meteorPackage = 'meteors-v1';
 
 export function startingRules(player, rival, preset, meteors = false) {

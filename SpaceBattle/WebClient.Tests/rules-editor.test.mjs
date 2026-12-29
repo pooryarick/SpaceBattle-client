@@ -33,6 +33,21 @@ function setup(request) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+test('a proposal started while loading the catalog uses the completed template', async () => {
+    let reply;
+    const { editor, el } = setup(() => new Promise(resolve => { reply = resolve; }));
+    editor.setContext({ session: { game: 'duel' } });
+    el('json-mode').checked = true;
+    el('json-mode').fire('change');
+    assert.equal(el('json').readOnly, true);
+    assert.equal(el('meteors').disabled, true);
+    const pending = editor.prepareProposal();
+    const packages = [...standardPackages, 'battle-replay-v1'];
+    reply({ data: { plugins: packages } });
+    assert.deepEqual((await pending).plugins, packages);
+    assert.equal(el('json').readOnly, false);
+});
+
 test('pasting older battle rules adds the available playback package before proposing', async () => {
     const old = {
         plugins: ['battle-v1', 'battle-presentation-v1', 'custom-v1'],
@@ -116,8 +131,8 @@ test('form settings update the draft and preserve manual values when editing oth
     select('meteor-options', 1, '8');
     const draft = editor.read();
     assert.deepEqual(draft.parameters['Shooting.Projectile'], { speed: 4, damage: 1 });
-    assert.deepEqual(draft.parameters['Battle.Limits'], { battleSeconds: 120, projectileSeconds: 30 });
-    assert.deepEqual(draft.parameters['Battle.Meteors'], { ...meteorDefaults, intervalSeconds: 8 });
+    assert.deepEqual(draft.parameters['Battle.Limits'], { battleRounds: 120, projectileRounds: 30 });
+    assert.deepEqual(draft.parameters['Battle.Meteors'], { ...meteorDefaults, intervalRounds: 8 });
     assert.equal(draft.parameters['Ship.Speed'], 3);
     assert.equal(draft.plugins.includes('meteors-v1'), true);
 

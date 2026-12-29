@@ -62,6 +62,7 @@ function render() {
     const direction = directions[step];
     if (instruction.textContent !== direction) instruction.textContent = direction;
     byId('lobby-meta').textContent = session ? `Партия ${session.game} · пилот ${session.player}` : '';
+    byId('lobby-switch-game').textContent = session?.matched ? 'К подбору соперника' : 'Сменить партию';
     createButton.hidden = !canCreateGame;
     createButton.disabled = createSubmit.disabled = createCancel.disabled = busy;
     byId('lobby-program').hidden = started;
@@ -245,10 +246,11 @@ observeSession(session => {
     openCreate(false);
     form.reset();
     form.elements.opponent.value = session?.invitedOpponent ?? '';
+    form.elements.opponent.readOnly = Boolean(session?.matched);
     feedback('');
     render();
     refresh();
-    if (session) checkNewGames(session);
+    if (session && !session.matched) checkNewGames(session);
 });
 document.addEventListener('play:navigation', event => {
     visible = event.detail === 'lobby';
