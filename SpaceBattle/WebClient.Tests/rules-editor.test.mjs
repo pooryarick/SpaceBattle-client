@@ -74,24 +74,31 @@ test('proposing edited JSON preserves the explicitly selected plugins', async ()
 });
 
 test('the published revision expands actions and defaults even when some plugin descriptions fail', async () => {
-    const plugins = ['movement-v1', 'limits-v1'];
-    const original = { plugins, actions: { Rotation: ['custom-turn'] }, parameters: { Custom: 0 } };
+    const plugins = ['movement-v1', 'shooting-v1', 'limits-v1', 'extension-v1'];
+    const original = { plugins, actions: { Rotation: ['custom-turn'] }, parameters: { Custom: null } };
     const { editor, el } = setup(async () => ({ data: { plugins } }), async path => {
         if (path === '/games/room%20one/rules/7/preview') return { data: {
-            revision: 7, actions: { Movement: ['move'] }, parameters: { Custom: 0, 'Battle.Limits': { battleRounds: 12 } },
+            revision: 7, actions: { Movement: ['move'] }, parameters: { Custom: null, 'Battle.Limits': { battleRounds: 12 } },
             defaultedParameters: ['Battle.Limits'], itemKinds: ['Ship']
         } };
-        if (path.endsWith('/movement-v1')) throw new Error('Metadata unavailable');
-        return { data: { name: 'limits-v1', actions: [{ name: 'Rotation', defaultSteps: ['turn'] }],
-            rules: [{ name: 'Battle.Limits', defaults: { battleRounds: 100 } }, { name: 'Nullable', defaults: null },
-                { name: 'Inherited' }] } };
+        const name = path.split('/').at(-1);
+        if (name === 'extension-v1') throw new Error('Metadata unavailable');
+        const rules = {
+            'movement-v1': [{ name: 'Ship.Speed', defaults: null }],
+            'shooting-v1': [{ name: 'Shooting.Projectile', defaults: null }],
+            'limits-v1': [{ name: 'Battle.Limits', defaults: { battleRounds: 100 } }, { name: 'Threshold', defaults: 0 },
+                { name: 'Enabled', defaults: false }, { name: 'Inherited' }]
+        };
+        const actions = name === 'limits-v1' ? [{ name: 'Rotation', defaultSteps: ['turn'] }] : [];
+        return { data: { name, actions, rules: rules[name] } };
     });
     editor.setContext({ session: { game: 'room one' }, current: { revision: 7, rules: original } });
     el('json-mode').checked = true;
     el('json-mode').fire('change');
     assert.deepEqual(await editor.prepareProposal(), {
         plugins, actions: { Rotation: ['custom-turn'], Movement: ['move'] },
-        parameters: { Custom: 0, 'Battle.Limits': { battleRounds: 12 }, Nullable: null }, availableActions: ['Movement']
+        parameters: { Custom: null, 'Battle.Limits': { battleRounds: 12 }, Threshold: 0, Enabled: false },
+        availableActions: ['Movement']
     });
     assert.match(el('defaults-status').textContent, /версии 7/);
 });

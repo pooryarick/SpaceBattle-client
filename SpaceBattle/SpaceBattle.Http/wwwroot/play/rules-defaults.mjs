@@ -40,7 +40,7 @@ export async function expandRules(rules, { request, game, revision, catalog, pac
         }
         for (const action of result.value.actions) actions.set(action.name, action.defaultSteps);
         for (const rule of result.value.rules)
-            if (Object.hasOwn(rule, 'defaults')) parameters.set(rule.name, rule.defaults);
+            if (rule.defaults != null) parameters.set(rule.name, rule.defaults);
     }
 
     const availableActions = rules.availableActions ??
