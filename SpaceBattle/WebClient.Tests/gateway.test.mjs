@@ -39,6 +39,14 @@ test('client serves browser assets and forwards only the required API routes', a
     const catalog = await fetch(client + '/rule-library');
     assert.equal(catalog.status, 202);
     await catalog.text();
+    const packageDetails = await fetch(client + '/rule-library/plugins/test-v1');
+    assert.equal(packageDetails.status, 202);
+    await packageDetails.text();
+    const preview = await fetch(client + '/games/my%20game/rules/2/preview', {
+        headers: { Authorization: 'Bearer token' }
+    });
+    assert.equal(preview.status, 202);
+    await preview.text();
     const upload = await fetch(client + '/rule-library/plugins/test-v1', { method: 'PUT', body: 'dll' });
     assert.equal(upload.status, 404);
     const body = '{"plugins":["battle-v1"],"parameters":{"Programs.Automatic":true},"availableActions":[]}';
@@ -94,6 +102,8 @@ test('client serves browser assets and forwards only the required API routes', a
     assert.equal(crossOrigin.status, 403);
     assert.deepEqual(calls, [
         { method: 'GET', url: '/server/rule-library', authorization: undefined, lab: undefined, body: '' },
+        { method: 'GET', url: '/server/rule-library/plugins/test-v1', authorization: undefined, lab: undefined, body: '' },
+        { method: 'GET', url: '/server/games/my%20game/rules/2/preview', authorization: 'Bearer token', lab: undefined, body: '' },
         { method: 'PUT', url: '/server/games/my%20game/rules?revision=2', authorization: 'Bearer token', lab: undefined, body },
         { method: 'POST', url: '/server/dashboard/lab/runs', authorization: undefined, lab: '1', body: '{}' },
         { method: 'GET', url: '/server/local/games', authorization: 'Bearer creator', lab: undefined, body: '' },

@@ -173,7 +173,8 @@ form.addEventListener('submit', event => {
             if (getSession() !== session) return;
             lobbyStatus = 'room';
         }
-        await callGame(path(session), { method: 'PUT', data: rules });
+        const { data } = await callGame(path(session), { method: 'PUT', data: rules });
+        if (getSession() === session && editor.active) editor.expectPublished(data?.revision);
     });
 });
 

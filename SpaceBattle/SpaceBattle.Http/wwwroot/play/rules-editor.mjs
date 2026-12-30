@@ -1,4 +1,5 @@
-import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules, withBattlePlayback } from './rules-draft.mjs';
+import { parseRulesDraft, proposalDraft, selectPackage, standardPackages, standardRules } from './rules-draft.mjs';
+import { expandRules } from './rules-defaults.mjs';
 import { meteorPackage } from './lobby-rules.mjs';
 import { createRuleOptions, setMeteors } from './rule-options.mjs';
 
@@ -12,6 +13,8 @@ export function createRulesEditor({ request, template, root = document }) {
     const feedback = byId('lobby-json-feedback');
     const fromTemplate = byId('lobby-json-template');
     const fromCurrent = byId('lobby-json-current');
+    const fillDefaults = byId('lobby-json-defaults');
+    const defaultsStatus = byId('lobby-defaults-status');
     const format = byId('lobby-json-format');
     const refresh = byId('lobby-catalog-refresh');
     const standard = byId('lobby-standard-packages');
@@ -20,14 +23,17 @@ export function createRulesEditor({ request, template, root = document }) {
     let context = {};
     let catalog = [];
     let loading;
+    let expanding;
     let loaded = false;
-    let templateDraft;
+    let packages = new Map();
+    let sourceProposal;
+    let expectedProposal;
     let selection = new Map();
     const options = createRuleOptions({ root, template, change: updateDraft });
 
     function render() {
         const { session, current, busy } = context;
-        const enabled = Boolean(session) && !busy && !loading;
+        const enabled = Boolean(session) && !busy && !loading && !expanding;
         panel.hidden = !mode.checked;
         mode.disabled = !session || busy;
         draft.readOnly = !enabled;
@@ -40,9 +46,14 @@ export function createRulesEditor({ request, template, root = document }) {
             rules = parseRulesDraft(draft.value);
         } catch { /* Leave the draft editable and pause the controls that modify it. */ }
         const valid = Boolean(rules);
-        const picked = rules?.plugins ?? [];
-        options.render({ editing: mode.checked, enabled, rules, meteorAvailable: !loaded || catalog.includes(meteorPackage) });
-        standard.disabled = !enabled || !catalog.length || !valid;
+        const editableWithForm = valid && (!Object.hasOwn(rules, 'schemaVersion') || rules.schemaVersion === 1)
+            && !rules.sections && (!rules.plugins || Array.isArray(rules.plugins))
+            && (rules.actions == null || !Array.isArray(rules.actions));
+        const picked = editableWithForm ? rules.plugins ?? [] : [];
+        options.render({ editing: mode.checked, enabled, rules: editableWithForm ? rules : undefined,
+            meteorAvailable: !loaded || catalog.includes(meteorPackage) });
+        fillDefaults.disabled = !enabled || !valid;
+        standard.disabled = !enabled || !catalog.length || !editableWithForm;
         const names = [...new Set([...catalog, ...picked])];
         if (names.length !== selection.size || names.some(name => !selection.has(name))) {
             selection = new Map();
@@ -63,7 +74,7 @@ export function createRulesEditor({ request, template, root = document }) {
         for (const [name, { input, text }] of selection) {
             const available = catalog.includes(name);
             input.checked = picked.includes(name);
-            input.disabled = !enabled || !valid || (!available && !input.checked);
+            input.disabled = !enabled || !editableWithForm || (!available && !input.checked);
             text.textContent = available || !loaded ? name : `${name} (нет в каталоге)`;
         }
     }
@@ -73,7 +84,6 @@ export function createRulesEditor({ request, template, root = document }) {
     }
 
     function change(next) {
-        templateDraft = undefined;
         try {
             draft.value = print(next());
             feedback.textContent = '';
@@ -108,10 +118,6 @@ export function createRulesEditor({ request, template, root = document }) {
                 throw new Error('Сервер вернул неверный список плагинов.');
             catalog = [...new Set(data.plugins)];
             loaded = true;
-            if (draft.value === templateDraft) {
-                draft.value = print(withStandardPackages(parseRulesDraft(draft.value)));
-                templateDraft = undefined;
-            }
             catalogStatus.textContent = catalog.length ? '' : 'Сервер пока не опубликовал игровые пакеты.';
         } catch (error) {
             if (loading !== requestHandle) return;
@@ -124,28 +130,97 @@ export function createRulesEditor({ request, template, root = document }) {
         }
     }
 
+    function fill({ proposal, transform = rules => rules } = {}) {
+        if (expanding) return expanding.promise;
+        const { session } = context;
+        if (!session) return;
+        const job = { controller: new AbortController() };
+        const original = draft.value;
+        expanding = job;
+        defaultsStatus.textContent = 'Загружаем значения по умолчанию…';
+        render();
+        job.promise = (async () => {
+            try {
+                if (!loaded) await loadCatalog();
+                if (expanding !== job || draft.value !== original) return;
+                const rules = transform(parseRulesDraft(original));
+                const result = await expandRules(rules, { request, game: session.game, revision: proposal?.revision,
+                    catalog, packages, signal: job.controller.signal });
+                if (expanding !== job || draft.value !== original) return;
+                change(() => result.rules);
+                if (result.customFormat) {
+                    defaultsStatus.textContent = 'Этот формат обрабатывает сервер. Для подстановки используйте JSON опубликованной версии.';
+                } else if (result.missing.length) {
+                    const names = result.missing.join(', ');
+                    defaultsStatus.textContent = result.usedPreview
+                        ? `Применяемые правила загружены из версии ${proposal.revision}. Каталог не вернул описания пакетов ${names}.`
+                        : `Каталог не вернул описания пакетов ${names}. Предложите правила и нажмите «Из текущей версии», чтобы получить применяемый JSON с сервера.`;
+                } else {
+                    defaultsStatus.textContent = result.previewUnavailable
+                        ? 'Текущая версия недоступна для просмотра. Подставлены значения из каталога плагинов.'
+                        : '';
+                }
+            } catch (error) {
+                if (expanding !== job) return;
+                defaultsStatus.textContent = '';
+                feedback.textContent = error.message;
+                feedback.dataset.error = 'true';
+            } finally {
+                if (expanding === job) {
+                    expanding = null;
+                    render();
+                }
+            }
+        })();
+        return job.promise;
+    }
+
+    function useCurrent(proposal) {
+        sourceProposal = proposal;
+        change(() => proposalDraft(proposal.rules));
+        return fill({ proposal });
+    }
+
+    function useTemplate() {
+        sourceProposal = undefined;
+        change(() => {
+            try { return options.template(); }
+            catch { return { parameters: { 'Programs.Automatic': true } }; }
+        });
+        return fill({ transform: withStandardPackages });
+    }
+
     mode.addEventListener('change', () => {
         if (mode.checked && !draft.value) {
-            if (context.current) change(() => proposalDraft(context.current.rules));
-            else {
-                try { draft.value = print(withStandardPackages(template())); }
-                catch { draft.value = print(withStandardPackages({ parameters: { 'Programs.Automatic': true } })); }
-                if (!loaded) templateDraft = draft.value;
-            }
+            if (context.current) useCurrent(context.current);
+            else useTemplate();
         }
         render();
-        if (mode.checked && !loaded) loadCatalog();
     });
     draft.addEventListener('input', () => {
-        templateDraft = undefined;
+        defaultsStatus.textContent = '';
         feedback.textContent = '';
         render();
     });
-    fromTemplate.addEventListener('click', () => change(() => withStandardPackages(options.template())));
-    fromCurrent.addEventListener('click', () => change(() => proposalDraft(context.current.rules)));
+    fromTemplate.addEventListener('click', useTemplate);
+    fromCurrent.addEventListener('click', () => useCurrent(context.current));
+    fillDefaults.addEventListener('click', () => {
+        const selected = editorPlugins();
+        const original = sourceProposal?.rules?.plugins;
+        const samePlugins = original && selected?.length === original.length && original.every(name => selected.includes(name));
+        fill({ proposal: samePlugins ? sourceProposal : undefined });
+    });
     format.addEventListener('click', () => change(() => parseRulesDraft(draft.value)));
-    refresh.addEventListener('click', loadCatalog);
-    standard.addEventListener('click', () => change(() => standardRules(parseRulesDraft(draft.value), catalog)));
+    refresh.addEventListener('click', () => {
+        packages = new Map();
+        loadCatalog();
+    });
+    standard.addEventListener('click', () => fill({ transform: rules => standardRules(rules, catalog) }));
+
+    function editorPlugins() {
+        try { return parseRulesDraft(draft.value).plugins; }
+        catch { return undefined; }
+    }
 
     return {
         get active() { return mode.checked; },
@@ -153,12 +228,8 @@ export function createRulesEditor({ request, template, root = document }) {
         async prepareProposal() {
             const session = context.session;
             const text = draft.value;
-            if (!loaded) await loadCatalog();
-            const rules = parseRulesDraft(context.session === session ? draft.value : text);
-            if (context.session !== session) return rules;
-            const prepared = withBattlePlayback(rules, catalog);
-            if (prepared !== rules) change(() => prepared);
-            return prepared;
+            await expanding?.promise;
+            return parseRulesDraft(context.session === session ? draft.value : text);
         },
         async completeTemplate(rules) {
             if (!loaded) await loadCatalog();
@@ -167,20 +238,36 @@ export function createRulesEditor({ request, template, root = document }) {
                 throw new Error('Выберите плагин метеоритов в редакторе JSON или снимите флажок «Метеориты».');
             return standardRules(rules, catalog);
         },
+        expectPublished(revision) {
+            const rules = parseRulesDraft(draft.value);
+            if (Number.isSafeInteger(revision) && rules.schemaVersion == null && rules.plugins)
+                expectedProposal = { revision, text: draft.value };
+        },
         setContext(value) {
             if (context.session !== value.session) {
                 loading?.controller.abort();
+                expanding?.controller.abort();
                 loading = null;
+                expanding = null;
                 loaded = false;
-                templateDraft = undefined;
                 catalog = [];
+                packages = new Map();
+                sourceProposal = undefined;
+                expectedProposal = undefined;
                 draft.value = '';
                 mode.checked = false;
                 options.reset();
                 feedback.textContent = '';
                 catalogStatus.textContent = '';
+                defaultsStatus.textContent = '';
             }
             context = value;
+            if (expectedProposal && value.current?.revision >= expectedProposal.revision) {
+                const expected = expectedProposal;
+                expectedProposal = undefined;
+                if (mode.checked && draft.value === expected.text && value.current.revision === expected.revision)
+                    useCurrent(value.current);
+            }
             render();
         }
     };

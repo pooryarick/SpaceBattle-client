@@ -14,7 +14,7 @@ class Element extends EventTarget {
     fire(type = 'click') { this.dispatchEvent(new Event(type)); }
 }
 
-function setup(request) {
+function setup(readCatalog, readDetails) {
     const elements = new Map();
     const root = {
         getElementById(id) {
@@ -26,7 +26,13 @@ function setup(request) {
     const el = name => root.getElementById('lobby-' + name);
     el('fleet-preset').value = 'duel';
     const editor = createRulesEditor({
-        root, request, template: (preset = el('fleet-preset').value) => startingRules('p1', 'p2', preset)
+        root, template: (preset = el('fleet-preset').value) => startingRules('p1', 'p2', preset),
+        request(path, options) {
+            if (path === '/rule-library') return readCatalog(path, options);
+            if (readDetails) return readDetails(path, options);
+            if (path.endsWith('/preview')) throw new Error('No preview fixture.');
+            return { data: { name: decodeURIComponent(path.split('/').at(-1)), actions: [], rules: [] } };
+        }
     });
     return { editor, el };
 }
@@ -48,7 +54,7 @@ test('a proposal started while loading the catalog uses the completed template',
     assert.equal(el('json').readOnly, false);
 });
 
-test('pasting older battle rules adds the available playback package before proposing', async () => {
+test('proposing edited JSON preserves the explicitly selected plugins', async () => {
     const old = {
         plugins: ['battle-v1', 'battle-presentation-v1', 'custom-v1'],
         parameters: { 'Shooting.Projectile': { speed: 1, damage: 1 } },
@@ -61,10 +67,33 @@ test('pasting older battle rules adds the available playback package before prop
     el('json').value = JSON.stringify(old);
     el('json').fire('input');
     const sent = await editor.prepareProposal();
-    assert.deepEqual(sent.plugins, [...old.plugins, 'battle-replay-v1']);
+    assert.deepEqual(sent.plugins, old.plugins);
     assert.deepEqual(sent.parameters, old.parameters);
     assert.equal(Object.hasOwn(sent, 'availableActions'), false);
-    assert.deepEqual(JSON.parse(el('json').value), sent);
+    assert.deepEqual(parseRulesDraft(el('json').value), sent);
+});
+
+test('the published revision expands actions and defaults even when some plugin descriptions fail', async () => {
+    const plugins = ['movement-v1', 'limits-v1'];
+    const original = { plugins, actions: { Rotation: ['custom-turn'] }, parameters: { Custom: 0 } };
+    const { editor, el } = setup(async () => ({ data: { plugins } }), async path => {
+        if (path === '/games/room%20one/rules/7/preview') return { data: {
+            revision: 7, actions: { Movement: ['move'] }, parameters: { Custom: 0, 'Battle.Limits': { battleRounds: 12 } },
+            defaultedParameters: ['Battle.Limits'], itemKinds: ['Ship']
+        } };
+        if (path.endsWith('/movement-v1')) throw new Error('Metadata unavailable');
+        return { data: { name: 'limits-v1', actions: [{ name: 'Rotation', defaultSteps: ['turn'] }],
+            rules: [{ name: 'Battle.Limits', defaults: { battleRounds: 100 } }, { name: 'Nullable', defaults: null },
+                { name: 'Inherited' }] } };
+    });
+    editor.setContext({ session: { game: 'room one' }, current: { revision: 7, rules: original } });
+    el('json-mode').checked = true;
+    el('json-mode').fire('change');
+    assert.deepEqual(await editor.prepareProposal(), {
+        plugins, actions: { Rotation: ['custom-turn'], Movement: ['move'] },
+        parameters: { Custom: 0, 'Battle.Limits': { battleRounds: 12 }, Nullable: null }, availableActions: ['Movement']
+    });
+    assert.match(el('defaults-status').textContent, /версии 7/);
 });
 
 test('checking a catalog plugin changes the draft and keeps the configured parameters and action steps', async () => {
@@ -191,6 +220,8 @@ test('the standard preset keeps extra plugins and refuses packages absent on the
     assert.deepEqual(parseRulesDraft('{"availableActions":null,"actions":{}}'), { actions: {} });
     assert.deepEqual(parseRulesDraft('{"availableActions":[]}'), { availableActions: [] });
     assert.throws(() => parseRulesDraft('{"actions":{"Move":[]}}'), /хотя бы один шаг/);
-    assert.throws(() => parseRulesDraft('{"parameters":[]}'), /объектом JSON/);
-    assert.throws(() => parseRulesDraft('{"packages":[]}'), /Неизвестное поле/);
+    assert.throws(() => parseRulesDraft('{"plugins":[],"parameters":[]}'), /объектом JSON/);
+    assert.throws(() => parseRulesDraft('{"packages":[]}'), /хотя бы один шаг/);
+    assert.deepEqual(parseRulesDraft('{"schemaVersion":1,"sections":{"custom":{"limit":5}}}'),
+        { schemaVersion: 1, sections: { custom: { limit: 5 } } });
 });

@@ -19,8 +19,8 @@ const routes = {
         /^\/local\/games(?:\/from-login)?$/,
         /^\/programs\/languages$/,
         /^\/players\/me\/program$/,
-        /^\/rule-library$/,
-        /^\/games\/[^/]+\/(?:rules|state|result|replay|orders\/[\da-f-]+)$/i,
+        /^\/rule-library(?:\/plugins\/[^/]+)?$/,
+        /^\/games\/[^/]+\/(?:rules(?:\/\d+\/preview)?|state|result|replay|orders\/[\da-f-]+)$/i,
         /^\/dashboard\/(?:api|lab\/runs(?:\/[\da-f-]+)?)$/i,
         /^\/operations\/transfers$/
     ],

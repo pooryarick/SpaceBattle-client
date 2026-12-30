@@ -157,7 +157,7 @@
                                     </select>
                                 </label>
                                 <label class="checkbox"><input type="checkbox" id="lobby-meteors" name="meteors"> Метеориты</label>
-                                <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Редактировать JSON</label>
+                                <label class="checkbox"><input type="checkbox" id="lobby-json-mode"> Редактировать JSON правил</label>
                                 <div id="lobby-rules-editor" class="form-layout" hidden>
                                     <fieldset class="rules-packages">
                                         <legend>Параметры боя</legend>
@@ -176,8 +176,10 @@
                                     <div class="toolbar">
                                         <button type="button" id="lobby-json-template">Из простого режима</button>
                                         <button type="button" id="lobby-json-current" disabled>Из текущей версии</button>
+                                        <button type="button" id="lobby-json-defaults">Подставить значения по умолчанию</button>
                                         <button type="button" id="lobby-json-format">Форматировать</button>
                                     </div>
+                                    <p id="lobby-defaults-status" class="subtle" role="status"></p>
                                     <output id="lobby-json-feedback" class="feedback" aria-live="polite"></output>
                                     <fieldset class="rules-packages">
                                         <legend>Плагины</legend>
