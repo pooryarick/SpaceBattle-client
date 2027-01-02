@@ -9,6 +9,7 @@ import { announce, byId } from './shell.mjs';
 
 const form = byId('lobby-form');
 const output = byId('lobby-message');
+const abortButton = byId('lobby-abort');
 const createPanel = byId('lobby-create');
 const createForm = byId('lobby-create-form');
 const createButton = byId('lobby-new-game');
@@ -29,6 +30,7 @@ let current = null;
 let lobbyStatus = 'unknown';
 let visible = location.hash === '#lobby';
 let busy = false;
+let abortRequested = false;
 let canCreateGame = false;
 let pending;
 let timer;
@@ -66,6 +68,8 @@ function render() {
     createButton.hidden = !canCreateGame;
     createButton.disabled = createSubmit.disabled = createCancel.disabled = busy;
     byId('lobby-program').hidden = started;
+    abortButton.hidden = !session || step !== 'battle';
+    abortButton.disabled = abortButton.hidden || busy || abortRequested;
     byId('lobby-replay').hidden = !finished;
     byId('lobby-setup').hidden = started;
     const propose = byId('lobby-propose');
@@ -133,15 +137,17 @@ async function refresh(manual = false) {
     }
 }
 
-async function update(operation, success = '', { newGame = false } = {}) {
+async function update(operation, success = '', {
+    newGame = false, allowed = ['room', 'missing'], progress = 'Сохраняем…'
+} = {}) {
     const session = getSession();
-    const available = newGame ? canCreateGame : lobbyStatus === 'room' || lobbyStatus === 'missing';
+    const available = newGame ? canCreateGame : allowed.includes(lobbyStatus);
     if (!session || busy || !available) return;
     busy = true;
     pending?.abort();
     pending = null;
     const target = newGame ? createFeedback : output;
-    feedback(newGame ? 'Создаём партию…' : 'Сохраняем…', false, target);
+    feedback(newGame ? 'Создаём партию…' : progress, false, target);
     render();
     try {
         const next = await operation(session);
@@ -230,6 +236,16 @@ byId('lobby-start').addEventListener('click', () => {
     });
 });
 
+abortButton.addEventListener('click', () => {
+    if (abortButton.disabled || !window.confirm('Прервать текущий бой для обоих игроков?')) return;
+    update(async session => {
+        await callGame(gamePath(session.game) + '/abort', { method: 'POST' });
+        if (getSession() === session) abortRequested = true;
+    }, 'Запрос на прерывание боя отправлен.', {
+        allowed: ['running'], progress: 'Отправляем запрос на прерывание…'
+    });
+});
+
 byId('lobby-switch-game').addEventListener('click', chooseGame);
 
 async function checkNewGames(session) {
@@ -243,6 +259,7 @@ async function checkNewGames(session) {
 observeSession(session => {
     current = null;
     lobbyStatus = 'unknown';
+    abortRequested = false;
     canCreateGame = false;
     openCreate(false);
     form.reset();

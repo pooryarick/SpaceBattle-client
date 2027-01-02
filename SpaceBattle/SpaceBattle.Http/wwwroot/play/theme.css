@@ -143,6 +143,7 @@ h1 { font-size: clamp(27px, 3.4vw, 43px); line-height: 1.09; font-weight: 720; l
 .checkbox input { width: auto; min-height: auto; }
 .feedback:not(:empty) { display: block; margin-top: 10px; color: var(--muted); font-size: 13px; }
 .feedback[data-error="true"] { color: var(--risk); }
+#lobby-abort { color: var(--risk); }
 .lobby-layout, .replay-library { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 #lobby-create { margin-bottom: 14px; }
 #lobby-meta, #replay-game, #replay-summary, #battle-caption { overflow-wrap: anywhere; }
